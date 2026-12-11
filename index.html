@@ -2012,19 +2012,6 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
     </div>
   </section>
 
-  <!-- BIBLE LANGUAGE SELECTION (first launch, before the offline download) -->
-  <section id="screen-app-lang" class="screen">
-    <div class="form-header"><h2>Choose your language</h2></div>
-    <p style="padding:0 22px; font-size:13px; color:var(--ink-soft); line-height:1.5; margin:0 0 4px;">Pick the language for the app. You can change it later in Settings.</p>
-    <div class="choice-list" id="appLangList">
-      <button class="choice-item" type="button" data-lang="en"><span class="choice-item-label">English</span><span class="choice-item-sub">English</span></button>
-      <button class="choice-item" type="button" data-lang="es"><span class="choice-item-label">Español</span><span class="choice-item-sub">Spanish</span></button>
-      <button class="choice-item" type="button" data-lang="zh"><span class="choice-item-label">中文</span><span class="choice-item-sub">Chinese</span></button>
-      <button class="choice-item" type="button" data-lang="fr"><span class="choice-item-label">Français</span><span class="choice-item-sub">French</span></button>
-      <button class="choice-item" type="button" data-lang="de"><span class="choice-item-label">Deutsch</span><span class="choice-item-sub">German</span></button>
-    </div>
-  </section>
-
   <section id="screen-bible-lang" class="screen">
     <div class="form-header"><h2>Choose your Bible language</h2></div>
     <p style="padding:0 22px; font-size:13px; color:var(--ink-soft); line-height:1.5; margin:0 0 4px;">Pick the language you'd like your Bible in. We'll download it for offline reading next.</p>
@@ -3706,8 +3693,9 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   // First launch: the King James Version is the only Bible downloaded by default.
   // Other versions can be picked later from Profile.
   function startDefaultKjv(){
-    const firstVer = targetVersionFor(currentLang);
-    try{ localStorage.setItem('filtboFirstRun', '1'); localStorage.setItem(BIBLE_VERSION_KEY, firstVer); localStorage.setItem(BIBLE_LANG_KEY, versionGroup(firstVer) || 'English'); }catch(e){}
+    // Always the King James Version (English) on first launch - no language or version question first.
+    const firstVer = 'kjv';
+    try{ localStorage.setItem('filtboFirstRun', '1'); localStorage.setItem('filtboAppLangChosen', '1'); localStorage.setItem('filtboLastEnglishVersion', 'kjv'); localStorage.setItem(BIBLE_VERSION_KEY, firstVer); localStorage.setItem(BIBLE_LANG_KEY, 'English'); }catch(e){}
     registerBibleBackgroundSync();
     showScreen('screen-setup');
     startFirstTimeBibleDownload();
@@ -3716,7 +3704,6 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     // First time ever on this device: no Bible version chosen yet, so ask
     // for language, then version, before anything downloads.
     if(!localStorage.getItem(BIBLE_VERSION_KEY)){
-      if(!localStorage.getItem('filtboAppLangChosen')){ showScreen('screen-app-lang'); return; }
       startDefaultKjv();
       return;
     }
@@ -5615,13 +5602,6 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     try{ syncBibleToLanguage(currentLang); }catch(e){}
     try{ refreshProfileMenu(); }catch(e){}
   });
-  // first account: choose the app language once, then carry on to the Bible choice
-  document.querySelectorAll('#appLangList .choice-item').forEach(btn => btn.addEventListener('click', () => {
-    applyLanguage(btn.dataset.lang);
-    const sel = $('#langSelect'); if(sel) sel.value = currentLang;
-    try{ localStorage.setItem('filtboAppLangChosen', '1'); }catch(e){}
-    startDefaultKjv();
-  }));
   // remember the language between visits
   try{ const savedLang = localStorage.getItem('filtboAppLang'); if(savedLang && savedLang !== 'en' && I18N[savedLang]){ applyLanguage(savedLang); const sel = $('#langSelect'); if(sel) sel.value = savedLang; } }catch(e){}
 
@@ -5797,31 +5777,20 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     }catch(e){}
     return true;
   }
-  function showGoogleBlockedDialog(btn, code){
-    let m = document.getElementById('googleBlockedDialog');
-    if(!m){
-      m = document.createElement('div'); m.id = 'googleBlockedDialog';
-      m.style.cssText = 'position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6);';
-      m.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="gbdTitle" style="width:100%;max-width:340px;background:#3c4043;color:#e8eaed;border-radius:18px;padding:26px 22px 18px;text-align:center;font-family:Manrope,system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);">'
-        + '<div id="gbdTitle" style="font-size:19px;font-weight:700;margin-bottom:10px;">Google sign-in window is blocked</div>'
-        + '<p id="gbdText" style="font-size:13.5px;line-height:1.5;color:#bdc1c6;margin:0 0 18px;"></p>'
-        + '<button type="button" id="gbdRetry" style="width:100%;padding:12px;border:0;border-radius:12px;background:#f2790f;color:#fff;font:800 14px Manrope,sans-serif;cursor:pointer;">Try again</button>'
-        + '<button type="button" id="gbdPage" style="width:100%;margin-top:9px;padding:12px;border:1px solid #5f6368;border-radius:12px;background:transparent;color:#e8eaed;font:700 13.5px Manrope,sans-serif;cursor:pointer;">Open Google sign-in page instead</button>'
-        + '<button type="button" id="gbdCancel" style="width:100%;margin-top:6px;padding:10px;border:0;background:transparent;color:#9aa0a6;font:700 13px Manrope,sans-serif;cursor:pointer;">Cancel</button></div>';
-      document.body.appendChild(m);
-    }
-    m.querySelector('#gbdText').textContent = code === 'auth/popup-blocked'
-      ? 'Your browser blocked the Google window. Allow pop-ups for this site, then tap Try again. Or open Google\u2019s page (you will leave this page and come back after signing in).'
-      : 'A Google sign-in window cannot open here. You can sign in on Google\u2019s page (you will leave this page and come back after signing in).';
-    m.style.display = 'flex';
-    const close = () => { m.style.display = 'none'; };
-    m.querySelector('#gbdCancel').onclick = close;
-    m.querySelector('#gbdRetry').onclick = () => { close(); btn.classList.add('loading'); googlePopupLogin(btn); };
-    m.querySelector('#gbdPage').onclick = async () => {
-      close(); btn.classList.add('loading');
-      try{ await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); }
-      catch(e2){ btn.classList.remove('loading'); alert(googleErrorMessage(e2)); }
-    };
+  // No pop-up boxes: messages appear quietly inside the login screen, and if Google's window
+  // cannot open, we simply continue on Google's own page without asking.
+  function authInlineMsg(msg){
+    try{
+      const el = document.getElementById('authGateNote'); if(!el) return;
+      el.textContent = msg || ''; el.classList.toggle('show', !!msg);
+      clearTimeout(authInlineMsg._t);
+      if(msg) authInlineMsg._t = setTimeout(() => { if(authMode !== 'gate'){ el.textContent = ''; el.classList.remove('show'); } }, 9000);
+    }catch(e){}
+  }
+  async function showGoogleBlockedDialog(btn, code){
+    btn.classList.add('loading');
+    try{ await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); }
+    catch(e2){ btn.classList.remove('loading'); authInlineMsg(googleErrorMessage(e2)); }
   }
   async function googlePopupLogin(btn){
     if(!googlePopupSupported()){ btn.classList.remove('loading'); showGoogleBlockedDialog(btn, 'auth/operation-not-supported-in-this-environment'); return; }
@@ -5840,63 +5809,18 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         return;
       }
       if(code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-      alert(googleErrorMessage(e));
+      authInlineMsg(googleErrorMessage(e));
     }
   }
-  // New way: Google's "Choose an account" box on top of the app, no page change.
-  function googleAccountList(btn){
-    return new Promise(function(resolve){
-      let done = false;
-      const finish = function(ok){ if(!done){ done = true; resolve(ok); } };
-      try{
-        if(!(window.google && google.accounts && google.accounts.id)) return finish(false);
-        google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          use_fedcm_for_prompt: true,
-          itp_support: true,
-          callback: async function(resp){
-            finish(true);
-            try{
-              const cred = firebase.auth.GoogleAuthProvider.credential(resp.credential);
-              const result = await firebase.auth().signInWithCredential(cred);
-              await finishGoogleLogin(result.user);
-            }catch(e){
-              console.warn('Google credential sign-in failed:', e);
-              alert(googleErrorMessage(e));
-            }
-            btn.classList.remove('loading');
-          }
-        });
-        google.accounts.id.prompt(function(n){
-          try{
-            if(n.isDisplayed && n.isDisplayed()) return finish(true); // list is showing
-            if(n.isDismissedMoment && n.isDismissedMoment()){
-              if(n.getDismissedReason() === 'credential_returned') return;
-              btn.classList.remove('loading'); return finish(true);   // user closed it
-            }
-            if((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment())) finish(false); // cannot show, use backup
-          }catch(e){ finish(false); }
-        });
-        setTimeout(function(){ finish(false); }, 3000);
-      }catch(e){ console.warn('Google account list unavailable:', e); finish(false); }
-    });
-  }
-  (function loadGoogleAccountScript(){
-    try{ const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.defer = true; document.head.appendChild(sc); }catch(e){}
-  })();
   $('#googleBtn').addEventListener('click', async function(){
     if(!requireTerms()) return;
     if(this.classList.contains('loading')) return;
     if(!filtboFirebaseReady){
-      alert("Google Sign-In isn't available right now \u2014 please check your connection and try again.");
+      authInlineMsg("Google Sign-In isn't available right now \u2014 please check your connection and try again.");
       return;
     }
     this.classList.add('loading');
-    const btn = this;
-    const shown = await googleAccountList(btn);
-    if(!shown) await googlePopupLogin(btn);
+    await googlePopupLogin(this);
   });
 
   async function finishGoogleLogin(user){
@@ -5924,7 +5848,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   // Returning from a redirect-style sign-in (used when popups are blocked)
   function checkGoogleRedirect(){
     if(!filtboFirebaseReady) return;
-    firebase.auth().getRedirectResult().then(function(r){ if(r && r.user) finishGoogleLogin(r.user); }).catch(function(e){ console.warn('Redirect sign-in failed:', e); if(e && e.code) alert('Google sign-in failed (' + e.code + ').'); });
+    firebase.auth().getRedirectResult().then(function(r){ if(r && r.user) finishGoogleLogin(r.user); }).catch(function(e){ console.warn('Redirect sign-in failed:', e); if(e && e.code) authInlineMsg('Google sign-in failed (' + e.code + '). Please try again.'); });
   }
   if(filtboFirebaseReady) checkGoogleRedirect(); else window.addEventListener('filtbo-firebase-ready', checkGoogleRedirect, {once:true});
   $('#signupBack').addEventListener('click', () => showScreen('screen-auth'));
@@ -7176,30 +7100,59 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     el.appendChild(ring); el.appendChild(wrap);
     setTimeout(() => { ring.remove(); wrap.remove(); el.classList.remove('like-pop'); }, 800);
   }
-  function likeDb(){ try{ return (filtboFirebaseReady && state.uid && navigator.onLine) ? firebase.firestore() : null; }catch(e){ return null; } }
+  function likeDb(){ try{ return (filtboFirebaseReady && (state.uid || (firebase.auth().currentUser && firebase.auth().currentUser.uid)) && navigator.onLine) ? firebase.firestore() : null; }catch(e){ return null; } }
+  const LIKE_CACHE_KEY = 'filtboLikeCountsCache_v1';
+  function likeCacheRead(){ try{ return JSON.parse(localStorage.getItem(LIKE_CACHE_KEY) || '{}'); }catch(e){ return {}; } }
+  function likeCacheWrite(k, data){
+    try{ const all = likeCacheRead(); all[k] = data; const keys = Object.keys(all); if(keys.length > 300) keys.slice(0, keys.length - 300).forEach(x => delete all[x]); localStorage.setItem(LIKE_CACHE_KEY, JSON.stringify(all)); }catch(e){}
+  }
+  function pendingLikeDeltas(k){
+    const out = {};
+    try{ JSON.parse(localStorage.getItem('filtboLikeQueue') || '[]').forEach(x => { if(likeKeyDoc(x.book, x.ch) === k) out[x.field] = (out[x.field] || 0) + x.delta; }); }catch(e){}
+    return out;
+  }
+  function withPending(k, data){
+    const d = Object.assign({}, data), pend = pendingLikeDeltas(k);
+    Object.keys(pend).forEach(f => { d[f] = Math.max(0, (d[f] || 0) + pend[f]); });
+    return d;
+  }
   async function loadLikeCounts(book, ch){
-    const k = likeKeyDoc(book, ch); const db = (function(){ try{ return (filtboFirebaseReady && navigator.onLine) ? firebase.firestore() : null; }catch(e){ return null; } })();
-    if(!db) return likeCountCache[k] || {};
-    try{ const d = await db.collection('likeCounts').doc(k).get(); likeCountCache[k] = d.exists ? d.data() : {}; }catch(e){ likeCountCache[k] = likeCountCache[k] || {}; }
+    const k = likeKeyDoc(book, ch);
+    const db = (function(){ try{ return (filtboFirebaseReady && navigator.onLine) ? firebase.firestore() : null; }catch(e){ return null; } })();
+    if(!db){
+      if(!likeCountCache[k]) likeCountCache[k] = likeCacheRead()[k] || {};
+      return likeCountCache[k];
+    }
+    try{
+      const d = await db.collection('likeCounts').doc(k).get();
+      const fresh = d.exists ? d.data() : {};
+      likeCountCache[k] = withPending(k, fresh);
+      likeCacheWrite(k, fresh);
+    }catch(e){ likeCountCache[k] = likeCountCache[k] || likeCacheRead()[k] || {}; }
     return likeCountCache[k];
   }
+  window.addEventListener('filtbo-firebase-ready', () => { try{ if(currentReading && $('#readBody')) decorateLikes(currentReading.book, currentReading.chapter); }catch(e){} });
   function pushLikeDelta(book, ch, field, delta){
     const k = likeKeyDoc(book, ch);
-    const c = (likeCountCache[k] = likeCountCache[k] || {}); c[field] = Math.max(0, (c[field] || 0) + delta);
+    const c = (likeCountCache[k] = likeCountCache[k] || likeCacheRead()[k] || {}); c[field] = Math.max(0, (c[field] || 0) + delta);
+    try{ const sv = likeCacheRead()[k] || {}; sv[field] = Math.max(0, (sv[field] || 0) + delta); likeCacheWrite(k, sv); }catch(e){}
     const db = likeDb(); if(!db){ queueLike(book, ch, field, delta); return; }
     db.collection('likeCounts').doc(k).set({[field]: firebase.firestore.FieldValue.increment(delta)}, {merge:true}).catch(() => queueLike(book, ch, field, delta));
   }
   function queueLike(book, ch, field, delta){
     try{ const q = JSON.parse(localStorage.getItem('filtboLikeQueue') || '[]'); q.push({book, ch, field, delta}); localStorage.setItem('filtboLikeQueue', JSON.stringify(q.slice(-200))); }catch(e){}
   }
-  function flushLikeQueue(){
+  function flushVerseLikeQueue(){
     const db = likeDb(); if(!db) return;
     let q = []; try{ q = JSON.parse(localStorage.getItem('filtboLikeQueue') || '[]'); }catch(e){}
     if(!q.length) return; try{ localStorage.removeItem('filtboLikeQueue'); }catch(e){}
     q.forEach(x => db.collection('likeCounts').doc(likeKeyDoc(x.book, x.ch)).set({[x.field]: firebase.firestore.FieldValue.increment(x.delta)}, {merge:true}).catch(() => queueLike(x.book, x.ch, x.field, x.delta)));
   }
-  window.addEventListener('online', flushLikeQueue);
-  setInterval(flushLikeQueue, 60000);
+  window.addEventListener('online', flushVerseLikeQueue);
+  window.addEventListener('filtbo-firebase-ready', () => setTimeout(flushVerseLikeQueue, 1500));
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) flushVerseLikeQueue(); });
+  setInterval(flushVerseLikeQueue, 30000);
+  setTimeout(flushVerseLikeQueue, 4000);
   function toggleLike(id, book, ch, field, btn){
     const was = likedSet.has(id);
     if(was) likedSet.delete(id); else likedSet.add(id);
@@ -9882,17 +9835,40 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     likeBtn?.classList.toggle('liked', alreadyLiked);
     countEl?.classList.toggle('liked', alreadyLiked);
 
-    if(countEl){
-      Promise.all([
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${votdState.likeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0})),
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${votdState.unlikeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0}))
-      ]).then(([likes, unlikes]) => {
-        const net = Math.max(0, (likes.value || 0) - (unlikes.value || 0));
-        countEl.textContent = net;
-      }).catch(() => { countEl.textContent = alreadyLiked ? '1' : '0'; });
-    }
+    refreshDailyLikeCount(countEl, votdState, alreadyLiked);
   }
 
+
+
+  // ---------- LIKE COUNTS FOR THE DAILY VERSE / PRAYER / REFLECTION ----------
+  // Works the same in the browser and when installed as an app: always asks the network for a fresh number
+  // (never a stale saved reply), remembers the last good number on the device, and never drops to 0 just
+  // because the connection was missing for a moment.
+  async function abacusRead(counterKey){
+    try{
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch('https://abacus.jasoncameron.dev/get/' + VOTD_NAMESPACE + '/' + counterKey + '?_=' + Date.now(), {cache:'no-store', signal: ctl.signal});
+      clearTimeout(t);
+      if(r.status === 404) return 0;          // nobody has counted this one yet
+      if(!r.ok) return null;
+      const j = await r.json(); return Number(j && j.value) || 0;
+    }catch(e){ return null; }
+  }
+  function likedLocalPending(counterKey){ return getLikeQueue().filter(x => x.counterKey === counterKey).length; }
+  async function refreshDailyLikeCount(countEl, st, alreadyLiked){
+    if(!countEl || !st) return;
+    const memKey = 'filtboLikeNet_' + st.likeKey;
+    let saved = null; try{ const v = localStorage.getItem(memKey); if(v !== null) saved = parseInt(v, 10); }catch(e){}
+    if(saved !== null && !isNaN(saved)) countEl.textContent = saved;
+    else countEl.textContent = alreadyLiked ? '1' : '0';
+    if(!navigator.onLine) return;
+    const [up, down] = await Promise.all([abacusRead(st.likeKey), abacusRead(st.unlikeKey)]);
+    if(up === null || down === null) return;   // keep what is on screen
+    const net = Math.max(0, (up + likedLocalPending(st.likeKey)) - (down + likedLocalPending(st.unlikeKey)));
+    countEl.textContent = net;
+    try{ localStorage.setItem(memKey, String(net)); }catch(e){}
+  }
+  function rememberDailyCount(st, value){ try{ localStorage.setItem('filtboLikeNet_' + st.likeKey, String(value)); }catch(e){} }
 
   // ---------- RELIABLE LIKE SYNC ----------
   // Likes remain responsive immediately and failed network writes are queued
@@ -9907,6 +9883,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
 
   async function hitLikeCounter(counterKey){
     const url = `https://abacus.jasoncameron.dev/hit/${VOTD_NAMESPACE}/${counterKey}`;
+    if(!navigator.onLine){ const q0 = getLikeQueue(); q0.push({counterKey, createdAt: Date.now()}); saveLikeQueue(q0); return false; }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try{
@@ -9921,10 +9898,12 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     }finally{ clearTimeout(timer); }
   }
 
+  let flushingDailyLikes = false;
   async function flushLikeQueue(){
-    if(!navigator.onLine) return;
+    if(!navigator.onLine || flushingDailyLikes) return;
     const q = getLikeQueue();
     if(!q.length) return;
+    flushingDailyLikes = true;
     const remaining = [];
     for(const item of q){
       try{
@@ -9938,9 +9917,12 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       }catch(e){ remaining.push(item); }
     }
     saveLikeQueue(remaining);
+    flushingDailyLikes = false;
   }
-  window.addEventListener('online', flushLikeQueue);
+  window.addEventListener('online', () => { flushLikeQueue().then(() => { try{ renderVerseOfDay(); renderPrayerOfDay(); renderReflection(); }catch(e){} }); });
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ flushLikeQueue(); } });
   setTimeout(flushLikeQueue, 1200);
+  setInterval(flushLikeQueue, 45000);
 
   async function toggleVerseOfDayLike(){
     if(!requireLogin('Log in to like and support verses you love.')) return;
@@ -9957,6 +9939,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       countEl?.classList.add('liked');
       localStorage.setItem(likedKey, '1');
       if(countEl) countEl.textContent = current + 1;
+      rememberDailyCount(votdState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(votdState.likeKey);
     } else {
       // Unlike: count goes back down by exactly one, once.
@@ -9964,6 +9947,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       countEl?.classList.remove('liked');
       localStorage.removeItem(likedKey);
       if(countEl) countEl.textContent = Math.max(0, current - 1);
+      rememberDailyCount(votdState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(votdState.unlikeKey);
     }
   }
@@ -10050,15 +10034,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     likeBtn?.classList.toggle('liked', alreadyLiked);
     countEl?.classList.toggle('liked', alreadyLiked);
 
-    if(countEl){
-      Promise.all([
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${potdState.likeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0})),
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${potdState.unlikeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0}))
-      ]).then(([likes, unlikes]) => {
-        const net = Math.max(0, (likes.value || 0) - (unlikes.value || 0));
-        countEl.textContent = net;
-      }).catch(() => { countEl.textContent = alreadyLiked ? '1' : '0'; });
-    }
+    refreshDailyLikeCount(countEl, potdState, alreadyLiked);
   }
 
   async function togglePrayerOfDayLike(){
@@ -10075,12 +10051,14 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       countEl?.classList.add('liked');
       localStorage.setItem(likedKey, '1');
       if(countEl) countEl.textContent = current + 1;
+      rememberDailyCount(potdState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(potdState.likeKey);
     } else {
       likeBtn?.classList.remove('liked');
       countEl?.classList.remove('liked');
       localStorage.removeItem(likedKey);
       if(countEl) countEl.textContent = Math.max(0, current - 1);
+      rememberDailyCount(potdState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(potdState.unlikeKey);
     }
   }
@@ -10162,15 +10140,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     likeBtn?.classList.toggle('liked', alreadyLiked);
     countEl?.classList.toggle('liked', alreadyLiked);
 
-    if(countEl){
-      Promise.all([
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${reflState.likeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0})),
-        fetch(`https://abacus.jasoncameron.dev/get/${VOTD_NAMESPACE}/${reflState.unlikeKey}`).then(r => r.ok ? r.json() : {value:0}).catch(() => ({value:0}))
-      ]).then(([likes, unlikes]) => {
-        const net = Math.max(0, (likes.value || 0) - (unlikes.value || 0));
-        countEl.textContent = net;
-      }).catch(() => { countEl.textContent = alreadyLiked ? '1' : '0'; });
-    }
+    refreshDailyLikeCount(countEl, reflState, alreadyLiked);
   }
 
   async function toggleReflectionLike(){
@@ -10187,12 +10157,14 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       countEl?.classList.add('liked');
       localStorage.setItem(likedKey, '1');
       if(countEl) countEl.textContent = current + 1;
+      rememberDailyCount(reflState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(reflState.likeKey);
     } else {
       likeBtn?.classList.remove('liked');
       countEl?.classList.remove('liked');
       localStorage.removeItem(likedKey);
       if(countEl) countEl.textContent = Math.max(0, current - 1);
+      rememberDailyCount(reflState, parseInt(countEl && countEl.textContent, 10) || 0);
       await hitLikeCounter(reflState.unlikeKey);
     }
   }
