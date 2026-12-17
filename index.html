@@ -20,6 +20,27 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+<script>/* Always HTTPS on the live site; show the desktop notice on anything that is not a phone or tablet */
+(function(){
+  var h=location.hostname;
+  if(location.protocol==='http:' && h && h!=='localhost' && !/^(127\.|10\.|192\.168\.)/.test(h)){
+    location.replace('https://'+location.host+location.pathname+location.search+location.hash); return;
+  }
+  var ua=navigator.userAgent||'';
+  var mobile=/iPhone|iPod|iPad|Android|Windows Phone|Mobile.*Firefox|Opera Mini|Tablet|Silk|Kindle|PlayBook/i.test(ua)
+    || (/Macintosh/.test(ua) && navigator.maxTouchPoints>1); /* newer iPads identify as a Mac */
+  if(!mobile) document.documentElement.classList.add('desktop-blocked');
+})();</script>
+<style>
+  #desktopNotice{display:none;}
+  html.desktop-blocked, html.desktop-blocked body{background:#000 !important; overflow:hidden;}
+  html.desktop-blocked body > *:not(#desktopNotice){display:none !important;}
+  html.desktop-blocked #desktopNotice{display:flex; position:fixed; inset:0; z-index:2147483647; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:32px; background:#000; color:#fff; text-align:center; font-family:'Manrope',system-ui,sans-serif;}
+  #desktopNotice svg{color:#f2790f;}
+  #desktopNotice h1{margin:0; font-size:clamp(24px,3vw,38px); font-weight:700;}
+  #desktopNotice p{margin:0; max-width:420px; line-height:1.6; color:#b8b8b8;}
+</style>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="format-detection" content="telephone=no">
@@ -1832,6 +1853,11 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
 .chapter-banner .cb-t small{display:block; font-size:10.5px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; opacity:.6; margin-bottom:3px;}
 .chapter-banner .cb-t b{font-family:'Fraunces',Georgia,serif; font-size:22px; font-weight:700; line-height:1.15;}
 </style>
+<div id="desktopNotice" role="alert">
+  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+  <h1>Only Available On Mobile Phones And Tablets</h1>
+  <p>Please open filtbo.com on your phone or tablet to use Filtbo.</p>
+</div>
 <div id="app-stage">
 <div id="app-frame">
   <div id="offlinePremiumToast" class="offline-premium-toast"><strong>Premium needs a connection</strong><span>Upgrading to Premium and using Premium features require an internet connection. Please reconnect and try again.</span></div>
@@ -2102,7 +2128,7 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
             <rect x="34" y="40" width="64" height="122" rx="12" fill="#000"/><path d="M52 62h28v40l-14-9-14 9z"/><path d="M52 122h28M52 136h18" stroke-opacity=".55"/>
             <circle cx="168" cy="48" r="14"/><path d="M161 48l5 5 9-10"/>
           </svg></div>
-          <span class="as-eye">Sync</span><h2>Your Preferences Are Always Save</h2><p>Bookmarks, plans and progress stay on every device.</p>
+          <span class="as-eye">Sync</span><h2>Your Preferences Are Always Saved</h2><p>Bookmarks, plans and progress stay on every device.</p>
         </div>
       </div>
       <div class="as-dots" id="asDots"><button type="button" aria-label="Slide 1"></button><button type="button" aria-label="Slide 2"></button><button type="button" aria-label="Slide 3"></button><button type="button" aria-label="Slide 4"></button></div>
@@ -5777,8 +5803,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     }catch(e){}
     return true;
   }
-  // No pop-up boxes: messages appear quietly inside the login screen, and if Google's window
-  // cannot open, we simply continue on Google's own page without asking.
+  // Google sign-in uses a pop-up window only. Messages appear inside the login screen.
   function authInlineMsg(msg){
     try{
       const el = document.getElementById('authGateNote'); if(!el) return;
@@ -5787,13 +5812,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       if(msg) authInlineMsg._t = setTimeout(() => { if(authMode !== 'gate'){ el.textContent = ''; el.classList.remove('show'); } }, 9000);
     }catch(e){}
   }
-  async function showGoogleBlockedDialog(btn, code){
-    btn.classList.add('loading');
-    try{ await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); }
-    catch(e2){ btn.classList.remove('loading'); authInlineMsg(googleErrorMessage(e2)); }
-  }
   async function googlePopupLogin(btn){
-    if(!googlePopupSupported()){ btn.classList.remove('loading'); showGoogleBlockedDialog(btn, 'auth/operation-not-supported-in-this-environment'); return; }
+    if(!googlePopupSupported()){ btn.classList.remove('loading'); authInlineMsg('Please open Filtbo in Chrome or Safari to sign in with Google.'); return; }
     try{
       const provider = new firebase.auth.GoogleAuthProvider();
       provider.setCustomParameters({prompt:'select_account'});
@@ -5805,7 +5825,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const code = (e && e.code) || '';
       btn.classList.remove('loading');
       if(code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment'){
-        showGoogleBlockedDialog(btn, code);   // never jump to another page on its own: ask first
+        authInlineMsg(code === 'auth/popup-blocked' ? 'Your browser blocked the sign-in pop-up. Allow pop-ups for this site, then try again.' : 'Please open Filtbo in Chrome or Safari to sign in with Google.');
         return;
       }
       if(code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
