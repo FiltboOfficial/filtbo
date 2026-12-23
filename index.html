@@ -256,8 +256,8 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
   .ai-chat-tool{width:40px; height:40px; border-radius:50%; border:1.5px solid var(--line); background:var(--paper); color:var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer;}
   .ai-chat-tool.active{background:var(--ink); color:var(--amber); border-color:var(--ink);}
   .ai-chat-inputbar{display:flex; align-items:center; gap:8px; padding:12px 12px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--white);}
-  .ai-chat-inputbar input{flex:1; min-width:0; padding:12px 14px; border-radius:22px; border:1.5px solid var(--line); font-family:'Manrope'; font-size:14.5px; background:var(--paper); color:var(--ink); outline:none;}
-  .ai-chat-inputbar input:focus{border-color:var(--amber);}
+  .ai-chat-inputbar textarea{flex:1; min-width:0; padding:12px 14px; border-radius:22px; border:1.5px solid var(--line); font-family:'Manrope'; font-size:14.5px; background:var(--paper); color:var(--ink); outline:none;}
+  .ai-chat-inputbar textarea:focus{border-color:var(--amber);}
   .ai-chat-inputbar button{flex:none; width:42px; height:42px; border-radius:50%; border:none; background:var(--amber-deep); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;}
   .ai-chat-inputbar button:disabled{opacity:.5; cursor:default;}
   .ai-attachment-preview{display:none; margin:0 14px 8px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--paper); align-items:center; gap:9px;}
@@ -295,8 +295,8 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
   .ai-thinking-spinner{width:16px;height:16px;border-radius:50%;border:2px solid rgba(201,129,25,.18);border-top-color:var(--amber-deep);animation:aiThinkingSpin .72s linear infinite;flex:none;}
   @keyframes aiThinkingSpin{to{transform:rotate(360deg);}}
   .ai-chat-inputbar{box-shadow:0 -6px 18px rgba(20,17,13,.035);}
-  .ai-chat-inputbar input{background:#faf9f6;}
-  .ai-chat-tool:disabled,.ai-chat-inputbar input:disabled{opacity:.55;cursor:default;}
+  .ai-chat-inputbar textarea{background:#faf9f6;}
+  .ai-chat-tool:disabled,.ai-chat-inputbar textarea:disabled{opacity:.55;cursor:default;}
   .ai-history-card{border:1px solid var(--line);background:var(--white);border-radius:16px;padding:14px;}
   .ai-history-card h4{margin:0 0 5px;font-size:14px;color:var(--ink);}
   .ai-history-card p{margin:0 0 12px;font-size:12px;line-height:1.5;color:var(--ink-soft);}
@@ -960,8 +960,8 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
   .ai-msg.assistant{border:1px solid var(--line); box-shadow:0 3px 12px rgba(20,17,13,.05);}
   .ai-msg.assistant::before,.ai-thinking::before{content:""; position:absolute; left:-36px; top:1px; width:27px; height:27px; border-radius:8px; background:var(--filtbo-logo) center/cover no-repeat; box-shadow:0 2px 7px rgba(20,17,13,.22);}
   .ai-chat-inputbar{padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:8px; background:rgba(255,255,255,.97); border-top:1px solid var(--line);}
-  .ai-chat-inputbar input{padding:13px 17px; border-radius:24px; font-size:15px; background:#f4f1ea; border:1.5px solid transparent;}
-  .ai-chat-inputbar input:focus{background:#fff; border-color:var(--amber); box-shadow:0 0 0 4px rgba(242,121,15,.12);}
+  .ai-chat-inputbar textarea{padding:13px 17px; border-radius:24px; font-size:15px; background:#f4f1ea; border:1.5px solid transparent;}
+  .ai-chat-inputbar textarea:focus{background:#fff; border-color:var(--amber); box-shadow:0 0 0 4px rgba(242,121,15,.12);}
   #aiChatInput::placeholder{color:#9a9386; opacity:1;}
   .ai-chat-inputbar .ai-chat-tool{width:42px; height:42px; background:#f4f1ea; color:var(--ink-soft); border:none;}
   .ai-chat-inputbar .ai-chat-tool.active{background:var(--ink); color:var(--amber);}
@@ -971,8 +971,8 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
   html[data-filtbo-theme="dark"] .ai-chat-head-copy p{color:#cfc8bb;}
   html[data-filtbo-theme="dark"] .ai-msg.assistant,html[data-filtbo-theme="dark"] .ai-thinking{background:#1b1916; border-color:#302c26; color:#f6f1e8;}
   html[data-filtbo-theme="dark"] .ai-chat-inputbar{background:#151310; border-color:#302c26;}
-  html[data-filtbo-theme="dark"] .ai-chat-inputbar input{background:#1f1c18; color:#f6f1e8;}
-  html[data-filtbo-theme="dark"] .ai-chat-inputbar input:focus{background:#25221e;}
+  html[data-filtbo-theme="dark"] .ai-chat-inputbar textarea{background:#1f1c18; color:#f6f1e8;}
+  html[data-filtbo-theme="dark"] .ai-chat-inputbar textarea:focus{background:#25221e;}
   html[data-filtbo-theme="dark"] .ai-chat-inputbar .ai-chat-tool{background:#1f1c18; color:#f6f1e8;}
 </style>
 
@@ -1569,6 +1569,7 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   .photo-loading::after{content:''; position:absolute; left:50%; top:50%; width:46%; height:46%; margin:-23% 0 0 -23%; border-radius:50%; border:2.5px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .7s linear infinite; z-index:2;}
 </style>
 <style>#pmPremium,#vipCard,#screen-premium,#screen-premium-intro,#premiumOnlyToast,#offlinePremiumToast,#aiGatePremium,.wl-pill{display:none !important;}</style>
+<style>#aiChatInput{resize:none;line-height:1.35;overflow:hidden;white-space:nowrap;}</style>
 </head>
 <body>
 <!-- ═══ CSS 16 · SPLASH + LOGO RULES — Launch splash and how logos are drawn. ═══ -->
@@ -2519,9 +2520,6 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
       <div class="music-title">Play music while you read or listen</div>
       <div class="music-opts">
         <button type="button" class="music-opt active" data-m="off">Off</button>
-        <button type="button" class="music-opt" data-m="calm">Calm</button>
-        <button type="button" class="music-opt" data-m="waves">Waves</button>
-        <button type="button" class="music-opt" data-m="deep">Deep</button>
         <button type="button" class="music-opt" data-m="file">My audio</button>
       </div>
       <input type="range" class="mvol" min="0" max="100" value="35" aria-label="Music volume">
@@ -2595,9 +2593,6 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
         <div class="music-title">Play music while listening</div>
         <div class="music-opts" id="musicOpts">
           <button type="button" class="music-opt active" data-m="off">Off</button>
-          <button type="button" class="music-opt" data-m="calm">Calm</button>
-          <button type="button" class="music-opt" data-m="waves">Waves</button>
-          <button type="button" class="music-opt" data-m="deep">Deep</button>
           <button type="button" class="music-opt" data-m="file">My audio</button>
         </div>
         <input type="range" id="musicVol" class="mvol" min="0" max="100" value="35" aria-label="Music volume">
@@ -2720,7 +2715,7 @@ button:active,.btn-primary:active,.btn-google:active,.nav-item:active,.vbtn:acti
         <input type="file" id="aiImgInput" accept="image/*" style="display:none">
         <button id="aiVoiceBtn" class="ai-chat-tool" aria-label="Voice message" title="Send a voice message"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
       </div>
-      <input type="text" id="aiChatInput" placeholder="What’s on your mind?" autocomplete="off" enterkeyhint="send" aria-label="Message Geelko AI">
+      <textarea id="aiChatInput" rows="1" placeholder="What’s on your mind?" autocomplete="off" enterkeyhint="send" aria-label="Message Geelko AI"></textarea>
       <button id="aiChatSend" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
     </div>
     <div id="aiGate" role="dialog" aria-modal="true" aria-labelledby="aiGateTitle">
@@ -8082,6 +8077,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       pool = cachedVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('en'));
     }
     if(!pool.length) pool = cachedVoices;
+    const onPhone = pool.filter(v => v.localService);
+    if(onPhone.length) pool = onPhone;
     const hints = gender === 'male' ? MALE_VOICE_HINTS : FEMALE_VOICE_HINTS;
     const opposite = gender === 'male' ? FEMALE_VOICE_HINTS : MALE_VOICE_HINTS;
     const found = pool.find(v => hints.some(h => v.name.toLowerCase().includes(h)));
@@ -8365,14 +8362,14 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       o = o || {};
       const myTok = ++tok; reset();
       const lang = o.lang || 'en', gender = o.gender === 'male' ? 'male' : 'female';
-      try{ au.src = SILENT_WAV; const p = au.play(); if(p && p.catch) p.catch(() => {}); }catch(e){}   // unlock audio inside the tap
       let started = false;
       const first = () => { if(!started && myTok === tok){ started = true; if(o.onstart) o.onstart(); } };
       const chunks = split(text, 420);
       if(!chunks.length){ if(o.onend) o.onend(); return; }
       let rest = chunks.join(' ');
       if(myTok !== tok) return;
-      let ok = await deviceVoice(split(rest, 220), gender, myTok, first);
+      const head = split(rest, 60)[0] || '';
+      let ok = await deviceVoice([head, ...split(rest.slice(head.length), 220)], gender, myTok, first);
       if(myTok !== tok) return;
       if(ok || started){ if(o.onend) o.onend(); } else { if(o.onerror) o.onerror(); }
     }
@@ -8409,6 +8406,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       if(!FV.resume()) speakVerse(currentAudioVerse.text);
     }
   });
+  $('#audioStop').addEventListener('pointerdown', () => { FV.stop(); audioIsPlaying = false; setAudioPlayingUI(false); });
+  document.addEventListener('pointerdown', () => { try{ loadVoices(); }catch(e){} }, {once:true});
   $('#audioStop').addEventListener('click', () => {
     FV.stop();
     audioIsPlaying = false;
@@ -8935,6 +8934,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   }
 
   function aiChatAppendBubble(role, text, extraClass, meta){
+    if(role === 'assistant' && /^Hi, I.m Geelko AI/.test(text || '') && $('#aiChatMessages')?.textContent.includes('Geelko AI. Ask me anything')) return; // greet only once
     const wrap = $('#aiChatMessages');
     const div = document.createElement('div');
     div.className = 'ai-msg ' + role + (extraClass ? ' ' + extraClass : '');
@@ -10989,5 +10989,6 @@ if ('serviceWorker' in navigator) {
   }); }); }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<style>html[data-filtbo-theme="light"] #audioText{color:#12110f !important;}html[data-filtbo-theme="dark"] #audioText{color:#f6f1e8 !important;}</style>
 </body>
 </html>
