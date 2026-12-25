@@ -34,7 +34,7 @@ export async function onRequest({ request, env }) {
 
   const key = env.GEMINI_API_KEY;
   if (!key) return json(500, { error: 'not_configured' });
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
   const prompt =
     'Translate every string in the JSON array below from English into ' + LANGS[lang] + '. ' +
     'These are buttons, menus and messages of a Bible app. Keep the same meaning and a warm, simple tone. ' +
