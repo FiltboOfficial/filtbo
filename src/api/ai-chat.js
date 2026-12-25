@@ -33,8 +33,60 @@ function prefsText(p) {
   return { text: lines.length ? "\n\nThe person's answer preferences (follow them while staying accurate and safe):\n- " + lines.join("\n- ") : "" };
 }
 
+// First choice, then a backup for when Google is busy or a model is not available to your key.
+const modelList = (env) => [...new Set([env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(Boolean))];
+const endpoint = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+async function askGemini(env, payload) {
+  let last = null;
+  for (const model of modelList(env)) {
+    try {
+      const r = await fetch(endpoint(model), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: payload,
+        signal: AbortSignal.timeout(16000)
+      });
+      if (r.ok) return r;
+      console.log("Gemini error", model, r.status, (await r.clone().text()).slice(0, 500)); // shows in Cloudflare logs
+      last = r;
+      if (![404, 429, 500, 503].includes(r.status)) return r;
+    } catch (e) {
+      console.log("Gemini unreachable", model, e && e.message);
+    }
+  }
+  if (!last) throw new Error("unreachable");
+  return last;
+}
+
+// Open /api/ai-chat in a browser to see what Google answers. The key is never shown.
+async function statusReport(env) {
+  const lines = ["Geelko AI check"];
+  for (const model of modelList(env)) {
+    try {
+      const r = await fetch(endpoint(model), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Say OK" }] }] }),
+        signal: AbortSignal.timeout(16000)
+      });
+      let note = "working";
+      if (!r.ok) {
+        const t = await r.text();
+        try { note = JSON.parse(t).error.message; } catch (e) { note = t; }
+        note = String(note).split(env.GEMINI_API_KEY).join("[hidden]").slice(0, 300);
+      }
+      lines.push(model + ": " + r.status + " - " + note);
+    } catch (e) {
+      lines.push(model + ": no answer from Google");
+    }
+  }
+  return new Response(lines.join("\n\n"), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
+  if (request.method === "GET" && env.GEMINI_API_KEY) return statusReport(env);
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
   const key = env.GEMINI_API_KEY;
   if (!key) return json(401, { error: "missing_api_key" });
@@ -56,20 +108,13 @@ export async function onRequest(context) {
   // When the phone is online, let Gemini search Google for current facts (not used for pictures).
   // Google Search is not on Gemini's free plan, so it stays off unless you add GEMINI_SEARCH = on (paid plan).
   const useSearch = env.GEMINI_SEARCH === "on" && body.online !== false && !(body.prefs && body.prefs.web === false) && !(im && im.data);
-  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   try {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM + pref.text }] },
-        contents,
-        ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
-        generationConfig: { maxOutputTokens: 4096 }
-      })
-    });
-    if (!r.ok) console.log("Gemini error", r.status, (await r.clone().text()).slice(0, 500)); // shows in Cloudflare logs
+    const r = await askGemini(env, JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM + pref.text }] },
+      contents,
+      ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { maxOutputTokens: 4096 }
+    }));
     if (r.status === 429) return json(429, { error: "limit_reached" });
     if (r.status === 400 || r.status === 401 || r.status === 403) return json(401, { error: "ai_key_problem" });
     if (!r.ok) return json(502, { error: "ai_upstream_error" });
