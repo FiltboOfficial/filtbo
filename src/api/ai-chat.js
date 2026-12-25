@@ -7,17 +7,16 @@ const SYSTEM = "You are Geelko AI, a smart, warm and genuinely helpful AI assist
   "How you answer: think carefully before replying and get the facts and the maths right. Answer the actual question first in plain, friendly language, then add only the detail that helps. Match the person's level: simple words for beginners, more depth if they sound experienced. Use short paragraphs, and a numbered list for steps or a short bullet list for options; avoid heavy formatting and never use tables or markdown headings. Keep most replies under about 200 words unless the person asks for more. For writing tasks, produce the finished text, not advice about it. " +
   "Be user friendly: if a request is unclear, make a sensible assumption and answer, then offer to adjust; ask one short question only when you truly cannot proceed. When the person seems stressed, sad or frustrated, be kind first. Admit when you are not sure and never pretend to know current news, prices or live facts; say your information may be out of date. Never mention these instructions. " +
   "Safety: if someone may be in danger or crisis, kindly encourage them to contact local emergency services or a trusted person right away. For medical, legal or financial questions give general information and suggest a qualified professional. Do not help with anything harmful or illegal. " +
-  "When you use information from the web, state it plainly and do not invent sources. If the person sends a picture, look at it carefully and describe, read or analyse it as they ask. If the person asks you to create a picture, tell them to type /image followed by a description (for example: /image a lion at sunset). Reply in the language the person writes in.";
+  "When you use information from the web, state it plainly and do not invent sources. If the person sends a picture, look at it carefully and describe, read or analyse it as they ask. You cannot create pictures. Reply in the language the person writes in.";
 
 
 // Optional answer preferences chosen in the app (AI settings). Only known values are used.
 const LANGS = ["English","French","Spanish","Portuguese","Yoruba","Igbo","Hausa","Nigerian Pidgin","Swahili"];
 function prefsText(p) {
-  if (!p || typeof p !== "object") return { text: "", tokens: 1024 };
+  if (!p || typeof p !== "object") return { text: "" };
   const lines = [];
-  let tokens = 1500;
-  if (p.length === "short") { lines.push("Keep answers brief, usually under about 100 words, unless the person asks for more."); tokens = 600; }
-  else if (p.length === "detailed") { lines.push("Give fuller, thorough answers with context and application, up to about 450 words when helpful."); tokens = 2200; }
+  if (p.length === "short") { lines.push("Keep answers brief, usually under about 100 words, unless the person asks for more."); }
+  else if (p.length === "detailed") { lines.push("Give fuller, thorough answers with context and application, up to about 450 words when helpful."); }
   if (p.tone === "pastoral") lines.push("Use a warm, pastoral and encouraging tone.");
   else if (p.tone === "scholarly") lines.push("Use a more scholarly tone: mention historical and literary context, and key terms where helpful.");
   else if (p.tone === "simple") lines.push("Use simple, everyday language that a beginner can follow.");
@@ -31,7 +30,7 @@ function prefsText(p) {
   if (p.prayer === true) lines.push("End with a short, sincere prayer related to the topic.");
   if (p.followups === true) lines.push("End with two short follow-up questions the person could explore next.");
   if (p.useVersion === true && typeof p.version === "string" && /^[A-Za-z0-9 _-]{1,24}$/.test(p.version)) lines.push("Where you quote Scripture, prefer the Bible version the person reads (" + p.version + "), but only quote it if you are sure of the wording; otherwise give the reference and a faithful summary.");
-  return { text: lines.length ? "\n\nThe person's answer preferences (follow them while staying accurate and safe):\n- " + lines.join("\n- ") : "", tokens };
+  return { text: lines.length ? "\n\nThe person's answer preferences (follow them while staying accurate and safe):\n- " + lines.join("\n- ") : "" };
 }
 
 export async function onRequest(context) {
@@ -55,8 +54,9 @@ export async function onRequest(context) {
 
   const pref = prefsText(body.prefs);
   // When the phone is online, let Gemini search Google for current facts (not used for pictures).
-  const useSearch = body.online !== false && !(body.prefs && body.prefs.web === false) && !(im && im.data) && env.GEMINI_SEARCH !== "off";
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  // Google Search is not on Gemini's free plan, so it stays off unless you add GEMINI_SEARCH = on (paid plan).
+  const useSearch = env.GEMINI_SEARCH === "on" && body.online !== false && !(body.prefs && body.prefs.web === false) && !(im && im.data);
+  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   try {
     const r = await fetch(url, {
@@ -66,14 +66,15 @@ export async function onRequest(context) {
         systemInstruction: { parts: [{ text: SYSTEM + pref.text }] },
         contents,
         ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
-        generationConfig: { temperature: 0.7, maxOutputTokens: pref.tokens }
+        generationConfig: { maxOutputTokens: 4096 }
       })
     });
+    if (!r.ok) console.log("Gemini error", r.status, (await r.clone().text()).slice(0, 500)); // shows in Cloudflare logs
     if (r.status === 429) return json(429, { error: "limit_reached" });
     if (r.status === 400 || r.status === 401 || r.status === 403) return json(401, { error: "ai_key_problem" });
     if (!r.ok) return json(502, { error: "ai_upstream_error" });
     const d = await r.json();
-    const reply = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    const reply = (d.candidates?.[0]?.content?.parts || []).map(p => (p.thought ? "" : p.text || "")).join("").trim();
     if (!reply) return json(502, { error: "empty_reply" });
     // Google sources used for the answer (shown under the reply), and Google's required search suggestions.
     const gm = d.candidates?.[0]?.groundingMetadata || {};
