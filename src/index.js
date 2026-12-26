@@ -5,6 +5,7 @@
 // before, so nothing breaks while you move the keys across. Once everything is added you can delete Netlify.
 import { json } from './lib/util.js';
 import { runReminders } from './reminders.js';
+export { ImageQuota } from './lib/quota.js';
 import * as aiChat from './api/ai-chat.js';
 import * as aiImage from './api/ai-image.js';
 import * as verifyPayment from './api/verify-payment.js';
