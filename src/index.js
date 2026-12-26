@@ -6,7 +6,7 @@
 import { json } from './lib/util.js';
 import { runReminders } from './reminders.js';
 export { ImageQuota } from './lib/quota.js';
-import * as geelko from './api/ai-chat.js';
+import * as aiChat from './api/geelko.js';
 import * as aiImage from './api/ai-image.js';
 import * as verifyPayment from './api/verify-payment.js';
 import * as restorePremium from './api/restore-premium.js';
