@@ -9113,9 +9113,9 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         const hint = document.createElement('div'); hint.className = 'ai-left-note';
         hint.textContent = 'Tap the picture to edit, share or delete it.';
         div.appendChild(img); div.appendChild(hint);
-        if(typeof data.left === 'number'){
+        if(data.left === 0){
           const n = document.createElement('div'); n.className = 'ai-left-note';
-          n.textContent = data.left > 0 ? data.left + (data.left === 1 ? ' picture' : ' pictures') + ' left today.' : 'That was your last picture for today.';
+          n.textContent = 'That was your last picture for today.';
           div.appendChild(n);
         }
         $('#aiChatMessages').scrollTop = $('#aiChatMessages').scrollHeight;
