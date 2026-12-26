@@ -11,6 +11,11 @@
       "/.netlify/functions/*"
     ]
   },
+  // Free Cloudflare AI that makes Geelko AI's pictures.
+  "ai": { "binding": "AI" },
+  // Counts each person's 2 pictures a day.
+  "durable_objects": { "bindings": [{ "name": "IMAGE_QUOTA", "class_name": "ImageQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ImageQuota"] }],
   "triggers": {
     "crons": [
       "* * * * *"
