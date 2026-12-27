@@ -9185,6 +9185,67 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       im.onerror = rej; im.src = src;
     });
   }
+  // ---- picture sizes, saving, and keeping full-size copies on this phone ----
+  const AI_SIZE_RE = /(\d{2,4})\s*(?:x|×|\*|by)\s*(\d{2,4})(\s*(px|pixels))?/i;
+  function aiParseSize(t){
+    t = String(t || '');
+    const m = t.match(AI_SIZE_RE);
+    if(m){ const w = +m[1], h = +m[2]; if(w >= 16 && h >= 16 && w <= 4096 && h <= 4096) return [w,h]; }
+    const r = t.match(/\b(16:9|9:16|21:9)\b/) || t.match(/\b(1:1|4:5|5:4|4:3|3:4|3:2|2:3)\s*(?:ratio|size|format)/i);
+    if(r){ const [a,b] = r[1].split(':').map(Number), k = 1600 / Math.max(a,b); return [Math.round(a*k), Math.round(b*k)]; }
+    const named = [[/youtube|thumbnail/i,1280,720], [/feature graphic/i,1024,500], [/app icon/i,512,512],
+      [/phone wallpaper|whatsapp status|\bstory\b.*size|tiktok|\breel|vertical|portrait (size|mode|orientation|format)/i,1080,1920],
+      [/desktop wallpaper|horizontal|widescreen|landscape (size|mode|orientation|format)/i,1920,1080],
+      [/banner|cover photo/i,1500,500], [/flyer/i,1080,1350], [/square|instagram post/i,1080,1080]];
+    const hit = named.find(n => n[0].test(t));
+    return hit ? [hit[1], hit[2]] : null;
+  }
+  function aiModelSize(w, h){
+    const k = Math.min(1, 1920 / Math.max(w,h));
+    const f = v => Math.min(1920, Math.max(256, Math.round(v*k/16)*16));
+    return {width:f(w), height:f(h)};
+  }
+  function aiFitPicture(src, w, h){ // exact size, trimming the edges instead of stretching
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const k = Math.max(w / im.width, h / im.height);
+        c.getContext('2d').drawImage(im, (w - im.width*k)/2, (h - im.height*k)/2, im.width*k, im.height*k);
+        res(c.toDataURL('image/jpeg', .93));
+      };
+      im.onerror = rej; im.src = src;
+    });
+  }
+  function aiPicStore(mode, fn){
+    return new Promise(res => {
+      try{
+        const o = indexedDB.open('filtbo-pictures', 1);
+        o.onupgradeneeded = () => o.result.createObjectStore('p');
+        o.onerror = () => res(null);
+        o.onsuccess = () => {
+          const rq = fn(o.result.transaction('p', mode).objectStore('p'));
+          rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null);
+        };
+      }catch(e){ res(null); }
+    });
+  }
+  const aiPicKey = thumb => thumb.length + ':' + thumb.slice(-120);
+  async function aiSavePicture(img, btn){
+    const blob = await (await fetch(img.src)).blob();
+    const l = document.createElement('a'); l.href = URL.createObjectURL(blob);
+    l.download = 'filtbo-' + img.naturalWidth + 'x' + img.naturalHeight + '-' + Date.now() + '.' + (blob.type.split('/')[1] || 'jpg').replace('jpeg','jpg');
+    document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(l.href), 30000);
+    btn.textContent = 'Saved ✓'; setTimeout(() => { btn.textContent = 'Save picture'; }, 2000);
+  }
+  function aiSaveButton(img){
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Save picture';
+    b.style.cssText = 'display:block;min-height:40px;padding:0 18px;margin:0 0 8px;border:0;border-radius:10px;background:#e8710a;color:#fff;font:700 14px inherit;';
+    b.addEventListener('click', e => { e.stopPropagation(); aiSavePicture(img, b); });
+    return b;
+  }
+
   function aiAppendHistoryBubble(m){
     const role = m.role;
     let text = String(m.content || '').replace(/^\[The user is reading the Bible\.[\s\S]*?"\] /, '').replace(/^\[Picture attached\]\s*/, '');
@@ -9194,14 +9255,18 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const pi = document.createElement('img'); pi.className = 'ai-user-img'; pi.alt = isGen ? 'AI-generated picture' : 'Your picture'; pi.src = m.img;
       if(isGen){ pi.style.maxWidth = '320px'; aiMarkPicture(pi, m, text.replace(/^\[Image created:\s*/, '').replace(/\]$/, '')); }
       b.insertBefore(pi, b.firstChild);
+      if(isGen){
+        pi.after(aiSaveButton(pi));
+        aiPicStore('readonly', s => s.get(aiPicKey(m.img))).then(full => { if(full) pi.src = full; });
+      }
     }
     return b;
   }
   function aiIsImageRequest(t){
-    t = String(t || '').trim();
+    t = String(t || '').replace(AI_SIZE_RE, '').replace(/\b\d{1,2}:\d{1,2}\s*(ratio|size|format)?/i, '').replace(/\s+/g, ' ').trim();
     if(/^\/(image|img|draw)\b/i.test(t)) return true;
     const p = t.replace(/^((hey|hi|ok|okay|abeg|please|pls|plz|kindly|now|geelko|can you|could you|can u|will you|would you|i want you to|i need you to|help me( to)?)[\s,]+)+/i, '');
-    const thing = '(image|picture|pic|photo|illustration|logo|poster|wallpaper|drawing|painting|artwork|flyer|banner|sticker|cartoon|portrait)s?';
+    const thing = '(image|picture|pic|photo|illustration|logo|poster|wallpaper|thumbnail|icon|drawing|painting|artwork|flyer|banner|sticker|cartoon|portrait)s?';
     return /^(draw|paint|sketch|illustrate)\s+(?!near\b|nigh\b|closer\b|water\b|(a )?(conclusion|lesson)s?\b)\S/i.test(p)
       || new RegExp('^(generate|create|make|design|show|give|send|produce|i want|i need|i would like|i\'d like)\\s+(me\\s+)?((an?|the|another|some|one)\\s+)?((?!understand|explain|big\\b)[\\w-]+\\s+){0,3}' + thing + '\\b', 'i').test(p)
       || new RegExp('^((an?|another)\\s+)?' + thing + '\\s+of\\b', 'i').test(p)
@@ -9221,13 +9286,14 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     const btn = 'flex:1;min-height:46px;border:1px solid #555;border-radius:12px;background:#1b1916;color:#fff;font:700 14px inherit;';
     v.innerHTML = '<img alt="" style="max-width:100%;max-height:60vh;object-fit:contain;margin:0 auto">'
       + '<div data-edit style="display:none;gap:8px"><input aria-label="What to change" placeholder="What should change?" style="flex:1;min-width:0;border-radius:12px;border:1px solid #555;background:#111;color:#fff;padding:12px;font-size:16px"><button data-a="apply" style="'+btn+'flex:none;padding:0 16px">Apply</button></div>'
-      + '<div style="display:flex;gap:8px">' + ['edit:Edit','share:Share','delete:Delete','close:Close'].map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
+      + '<div style="display:flex;gap:8px">' + ['edit:Edit','save:Save','share:Share','delete:Delete','close:Close'].map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
     v.querySelector('img').src = img.src;
     const box = v.querySelector('[data-edit]'), input = box.querySelector('input');
     v.addEventListener('click', async e => {
       const b = e.target.closest('button'); if(!b) return;
       const a = b.dataset.a;
       if(a === 'close') v.remove();
+      else if(a === 'save') aiSavePicture(img, b).then(() => { setTimeout(() => { b.textContent = 'Save'; }, 2100); });
       else if(a === 'edit'){ box.style.display = 'flex'; input.focus(); }
       else if(a === 'apply'){
         const change = input.value.trim(); if(!change || aiChatBusy) return;
@@ -9257,10 +9323,16 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(img) aiOpenPicture(img);
   });
 
-  async function aiMakeImage(text, typingBubble){
+  async function aiMakeImage(text, typingBubble, asked){
     let prompt = text.replace(/^\/(image|img|draw)\b\s*/i,'').trim() || text;
     const edit = aiEditSource; aiEditSource = null;
     const body = {};
+    let size = aiParseSize(asked) || aiParseSize(prompt);
+    if(edit && !size){
+      const old = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = edit.src; });
+      if(old){ const k = Math.max(1, 1024 / Math.max(old.width, old.height)); size = [Math.round(old.width*k), Math.round(old.height*k)]; }
+    }
+    if(size) Object.assign(body, aiModelSize(size[0], size[1]));
     if(edit){
       prompt = (edit.prompt ? edit.prompt + '. ' : '') + 'Change: ' + prompt;
       try{ body.image = {mime:'image/jpeg', data:(await aiMakeThumb(edit.src, 511, .9)).split(',')[1]}; }catch(e){}
@@ -9279,9 +9351,10 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         img.src = 'data:' + (data.mime || 'image/png') + ';base64,' + data.image;
         img.alt = prompt.slice(0,120);
         img.style.cssText = 'display:block;width:100%;max-width:320px;border-radius:14px;margin:2px 0 8px;';
+        if(size){ try{ img.src = await aiFitPicture(img.src, size[0], size[1]); }catch(e){} }
         const hint = document.createElement('div'); hint.className = 'ai-left-note';
         hint.textContent = 'Tap the picture to edit, share or delete it.';
-        div.appendChild(img); div.appendChild(hint);
+        div.appendChild(img); div.appendChild(aiSaveButton(img)); div.appendChild(hint);
         if(data.left === 0){
           const n = document.createElement('div'); n.className = 'ai-left-note';
           n.textContent = 'That was your last picture for today.';
@@ -9290,6 +9363,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         $('#aiChatMessages').scrollTop = $('#aiChatMessages').scrollHeight;
         const gm = {role:'assistant', content:'[Image created: ' + prompt.slice(0,200) + ']'};
         try{ gm.img = await aiMakeThumb(img.src, 512, .72); }catch(e){}
+        if(gm.img) aiPicStore('readwrite', s => s.put(img.src, aiPicKey(gm.img)));
         aiChatHistory.push(gm);
         aiMarkPicture(img, gm, prompt.slice(0,200));
         aiHistorySave();
@@ -9400,7 +9474,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const draw = !sendImg && res?.ok && String(data?.reply || '').match(/^DRAW:\s*(.+)/);
       if(draw){
         aiSetThinking(true, ['Creating your image…','Adding the details…','Almost ready…']);
-        await aiMakeImage(draw[1], null);
+        await aiMakeImage(draw[1], null, userText);
         return;
       }
 
