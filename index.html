@@ -1631,6 +1631,11 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   #screen-ai-chat .ai-pics{display:flex; gap:8px; overflow-x:auto; margin:8px 0;}
   #screen-ai-chat .ai-pics a{flex:0 0 46%; font-size:11px; color:inherit; text-decoration:none;}
   #screen-ai-chat .ai-pics img{display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:12px;}
+  #screen-ai-chat .ai-actions{flex-wrap:wrap;}
+  #screen-ai-chat .ai-msg:not(:last-child) .ai-redo{display:none;}
+  .ai-move{position:fixed; inset:0; z-index:100000; background:rgba(0,0,0,.6); display:flex; align-items:flex-end;}
+  .ai-move > div{width:100%; max-height:70vh; overflow-y:auto; background:#1b1916; padding:12px 12px calc(12px + env(safe-area-inset-bottom)); border-radius:18px 18px 0 0;}
+  .ai-move button{display:block; width:100%; min-height:46px; margin-bottom:8px; border:1px solid #555; border-radius:12px; background:transparent; color:#fff; font:700 14px inherit; text-align:left; padding:0 14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
   #screen-ai-chat .ai-liked{outline:2px solid var(--amber);}
   #screen-ai-chat .ai-msg.ai-fade{animation:aiFadeIn .8s ease both;}
   @keyframes aiFadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
@@ -8678,17 +8683,60 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       return list.length ? '\nIMAGES: ' + list.join(' | ') : '';
     });
   }
+  // Only the article with exactly that name is used, so a picture that does not match is never shown.
   function aiShowRefs(div, names){
-    const row = document.createElement('div'); row.className = 'ai-pics'; div.appendChild(row);
+    const row = document.createElement('div'); row.className = 'ai-pics';
+    div.insertBefore(row, div.querySelector('.ai-src, .ai-actions'));
     names.forEach(async name => {
-      const fig = document.createElement('a'); fig.target = '_blank'; fig.rel = 'noopener noreferrer'; row.appendChild(fig);
       try{
-        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=400&gsrsearch=' + encodeURIComponent(name));
+        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages|pageprops&ppprop=disambiguation&piprop=thumbnail&pithumbsize=600&titles=' + encodeURIComponent(name));
         const page = Object.values((await r.json()).query.pages)[0];
-        const img = document.createElement('img'); img.src = page.thumbnail.source; img.alt = name;
-        const cap = document.createElement('span'); cap.textContent = name + ' · Wikipedia';
-        fig.href = 'https://en.wikipedia.org/?curid=' + page.pageid; fig.append(img, cap);
-      }catch(e){ fig.remove(); }
+        if(!page.thumbnail || (page.pageprops && 'disambiguation' in page.pageprops)) return;
+        const fig = document.createElement('a'); fig.target = '_blank'; fig.rel = 'noopener noreferrer';
+        fig.href = 'https://en.wikipedia.org/?curid=' + page.pageid;
+        const img = document.createElement('img'); img.alt = page.title; img.onerror = () => fig.remove(); img.src = page.thumbnail.source;
+        const cap = document.createElement('span'); cap.textContent = page.title + ' · Wikipedia';
+        fig.append(img, cap); row.appendChild(fig);
+      }catch(e){}
+    });
+  }
+  // Redo: ask the last question again for a new reply.
+  let aiRedoContent = null;
+  function aiRedo(){
+    if(aiChatBusy || !navigator.onLine) return;
+    let i = aiChatHistory.length - 1;
+    while(i >= 0 && aiChatHistory[i].role !== 'user') i--;
+    if(i < 0) return;
+    const m = aiChatHistory[i];
+    if(m.img){ alert('Redo does not work for a message with a picture. Please send the picture again.'); return; }
+    const bubbles = $('#aiChatMessages').querySelectorAll('.ai-msg.user');
+    let el = bubbles[bubbles.length - 1];
+    while(el){ const next = el.nextElementSibling; el.remove(); el = next; }
+    aiChatHistory.splice(i);
+    aiRedoContent = m.content;
+    $('#aiChatInput').value = m.content.replace(/^\[The user is reading the Bible\.[\s\S]*?"\] /, '');
+    aiChatSendMessage();
+  }
+  // Send a copy of a reply to another saved chat, or to a new one, and open it.
+  async function aiSendToChat(reply){
+    if(aiChatBusy) return;
+    const chats = (await aiHistoryList()).filter(c => c.id !== aiCurrentChatId).slice(0, 30);
+    const v = document.createElement('div'); v.setAttribute('role','dialog'); v.className = 'ai-move';
+    const panel = document.createElement('div'); v.appendChild(panel);
+    const add = (label, pick) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = async () => { v.remove(); if(pick) await pick(); }; panel.appendChild(b); };
+    const put = async chat => {
+      await aiHistoryLoadChat(Object.assign({}, chat, {messages: (chat.messages || []).concat({role:'assistant', content:reply})}));
+      await aiHistorySave();
+    };
+    add('＋ New chat', () => put({id:'chat_' + Date.now() + '_' + Math.random().toString(36).slice(2,8), createdAt:Date.now(), messages:[{role:'user', content:'Reply from another chat'}]}));
+    chats.forEach(c => add(c.title || 'Conversation', () => put(c)));
+    add('Cancel');
+    v.onclick = e => { if(e.target === v) v.remove(); };
+    document.body.appendChild(v);
+  }
+  function aiAddTools(act, reply){
+    [['ai-redo','↻ Redo', aiRedo], ['ai-send','↗ Send to chat', () => aiSendToChat(reply)]].forEach(([cls, label, run]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ai-speak ' + cls; b.textContent = label; b.onclick = run; act.appendChild(b);
     });
   }
   function aiAddLikes(act, text){
@@ -8705,6 +8753,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
 
   function aiChatAppendBubble(role, text, extraClass, meta){
     let pics = [];
+    const raw = text;
     if(role === 'assistant') text = String(text || '').replace(/\n\s*IMAGES:(.*)\s*$/i, (m, n) => { pics = n.split('|').map(x => x.trim()).filter(Boolean).slice(0,3); return ''; });
     if(role === 'assistant' && /^Hi, I.m (Geelko AI|your AI assistant)\. Ask me anything, share/.test(text || '')) return; // no greeting message
     if(role === 'assistant' && /^Hi, I.m (Geelko AI|your AI assistant)/.test(text || '') && $('#aiChatMessages')?.textContent.includes('Ask me anything, share')) return; // greet only once
@@ -8753,6 +8802,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       cp.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Copy</span>';
       act.appendChild(cp);
       aiAddLikes(act, text);
+      aiAddTools(act, raw);
       div.appendChild(act);
     }
     wrap.appendChild(div);
@@ -8784,7 +8834,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(aiSpeakBtn){ aiSpeakBtn.classList.remove('on'); const l=aiSpeakBtn.querySelector('span'); if(l) l.textContent='Listen'; aiSpeakBtn = null; }
   }
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('.ai-speak:not(.ai-copy)');
+    const b = e.target.closest && e.target.closest('.ai-speak[data-text]:not(.ai-copy)');
     if(!b) return;
     if(aiSpeakBtn === b){ aiSpeakStop(); return; }
     aiSpeakStop();
@@ -9261,6 +9311,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       aiReadCtx = null;
     }
     if(sendImg) message.img = sendImg.thumb;
+    if(aiRedoContent){ message.content = aiRedoContent; aiRedoContent = null; }
     aiChatHistory.push(message);
     aiHistoryEnsureChat();
     aiHistorySave();
