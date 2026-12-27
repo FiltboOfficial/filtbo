@@ -1759,6 +1759,7 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   html #aiProjectModal .ai-set-done{width:100%; min-height:46px; border:0; border-radius:14px; font-weight:800;}
 </style>
 
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <!-- ═══ CSS 16 · SPLASH + LOGO RULES — Launch splash and how logos are drawn. ═══ -->
@@ -5542,6 +5543,29 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       authInlineMsg(googleErrorMessage(e));
     }
   }
+  // Account chooser that pops up on this same screen (Google Identity Services)
+  let gsiReady = false, gsiWindowNext = false;
+  function accountPopup(btn){
+    if(!gsiReady){
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID, use_fedcm_for_prompt: true, context: 'signin',
+        callback: async (res) => {
+          btn.classList.add('loading'); authInlineMsg('');
+          try{
+            const cred = firebase.auth.GoogleAuthProvider.credential(res.credential);
+            const out = await firebase.auth().signInWithCredential(cred);
+            await finishGoogleLogin(out.user);
+          }catch(e){ authInlineMsg(googleErrorMessage(e)); }
+          btn.classList.remove('loading');
+        }
+      });
+      gsiReady = true;
+    }
+    google.accounts.id.prompt((n) => {
+      if(n.isSkippedMoment()){ gsiWindowNext = true; btn.classList.remove('loading'); authInlineMsg('The account list did not open. Tap Google again to sign in.'); }
+      else if(n.isDismissedMoment()) btn.classList.remove('loading');
+    });
+  }
   $('#googleBtn').addEventListener('click', async function(){
     if(!requireTerms()) return;
     if(this.classList.contains('loading')) return;
@@ -5550,6 +5574,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       return;
     }
     this.classList.add('loading');
+    if(!gsiWindowNext && window.google && google.accounts && google.accounts.id){ accountPopup(this); return; }
     await googlePopupLogin(this);
   });
 
