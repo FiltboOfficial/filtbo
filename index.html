@@ -9257,6 +9257,14 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
 
       aiSetThinking(false);
 
+      // Geelko answers "DRAW: ..." when the person wants a picture, however they asked for it.
+      const draw = !sendImg && res?.ok && String(data?.reply || '').match(/^DRAW:\s*(.+)/);
+      if(draw){
+        aiSetThinking(true, ['Creating your image…','Adding the details…','Almost ready…']);
+        await aiMakeImage(draw[1], null);
+        return;
+      }
+
       if(res?.ok && data?.reply){
         aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest})?.classList.add('ai-fade');
         notifyAiReply(data.reply);
