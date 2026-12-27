@@ -1625,8 +1625,11 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   #screen-ai-chat .ai-msg.assistant::before, #screen-ai-chat .ai-thinking::before{display:none !important;}
   #screen-ai-chat .ai-msg.assistant{align-self:stretch;}
   #screen-ai-chat .ai-left-note{font-size:12px; opacity:.6; margin-top:6px;}
-  #screen-ai-chat .ai-msg.assistant table{width:100%; border-collapse:collapse; font-size:13px; margin:8px 0;}
-  #screen-ai-chat .ai-msg.assistant th, #screen-ai-chat .ai-msg.assistant td{text-align:left; vertical-align:top; padding:8px 6px; border-bottom:1px solid var(--line);}
+  #screen-ai-chat .ai-msg.assistant table{width:100%; border-collapse:separate; border-spacing:0; font-size:13px; line-height:1.5; margin:12px 0; border:1px solid var(--line); border-radius:14px; overflow:hidden;}
+  #screen-ai-chat .ai-msg.assistant th, #screen-ai-chat .ai-msg.assistant td{text-align:left; vertical-align:top; padding:10px 12px; border-bottom:1px solid var(--line); overflow-wrap:anywhere;}
+  #screen-ai-chat .ai-msg.assistant th + th, #screen-ai-chat .ai-msg.assistant td + td{border-left:1px solid var(--line);}
+  #screen-ai-chat .ai-msg.assistant th{font-weight:800; background:rgba(128,128,128,.12);}
+  #screen-ai-chat .ai-msg.assistant tr:last-child td{border-bottom:0;}
   #screen-ai-chat .ai-msg.assistant pre{white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border:1px solid var(--line); border-radius:12px;}
   #screen-ai-chat .ai-pics{display:flex; gap:8px; overflow-x:auto; margin:8px 0;}
   #screen-ai-chat .ai-pics a{flex:0 0 46%; font-size:11px; color:inherit; text-decoration:none;}
