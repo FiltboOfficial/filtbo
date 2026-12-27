@@ -6,7 +6,7 @@
    • Shows push notifications, always with the Filtbo F.
    Live services (server functions, Firebase, payments, AI) are never touched.
    ========================================================================== */
-const VERSION = 'filtbo-v4';
+const VERSION = 'filtbo-v5';
 const SHELL   = 'filtbo-shell-' + VERSION;      // the app page + icons
 const BIBLE   = 'filtbo-bible-filtbo-v2';       // unchanged name, so chapters people already saved are kept
 const RUNTIME = 'filtbo-runtime-v1';            // Google Fonts
