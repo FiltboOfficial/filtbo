@@ -1,5 +1,5 @@
 // Counts each person's pictures for the day. Runs on Cloudflare (Durable Object), so it cannot be reset from the phone.
-export const PICTURES_PER_DAY = 10;
+export const PICTURES_PER_DAY = 20;
 
 export class ImageQuota {
   constructor(state) { this.storage = state.storage; }

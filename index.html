@@ -1625,6 +1625,9 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   #screen-ai-chat .ai-msg.assistant::before, #screen-ai-chat .ai-thinking::before{display:none !important;}
   #screen-ai-chat .ai-msg.assistant{align-self:stretch;}
   #screen-ai-chat .ai-left-note{font-size:12px; opacity:.6; margin-top:6px;}
+  #screen-ai-chat .ai-msg.ai-fade{animation:aiFadeIn .8s ease both;}
+  @keyframes aiFadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+  #screen-ai-chat .ai-msg a{text-decoration:underline; overflow-wrap:anywhere;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-src-label{color:#b8b1a5 !important;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-chip{color:#ff8d84 !important; border-color:#ff8d8466 !important;}
 </style>
@@ -2316,7 +2319,7 @@ html body #screen-auth#screen-auth{justify-content:center;} html body #screen-au
       <p>Geelko AI is an assistance and study feature intended to help users explore Scripture and related questions. AI responses may be generated using a third-party AI provider and can contain mistakes, incomplete information, or interpretations with which you disagree. Do not rely on AI responses as a substitute for professional medical, legal, financial, pastoral, or other professional advice. AI Chat requires an internet connection unless Filtbo explicitly states otherwise. Geelko AI uses Google Gemini. Google may use what you send, and its human reviewers may read it, to improve its products. Do not send private or sensitive information. Geelko AI is only for people aged 18 or over. To use it, you are asked once to follow Gospel Animation on YouTube and TikTok and then to give your date of birth.</p>
       <p>AI access may be subject to usage limits, fair-use controls, account status, or temporary availability restrictions. Filtbo may stop an AI response when a permitted usage limit is reached and may provide an appropriate explanation rather than silently presenting an incomplete answer as complete. Text conversation limits and image-generation/editing limits may be managed separately.</p>
 
-      <p>Geelko AI is free, with no chat time limit (Google's free service limits may still pause replies when it is very busy). You can make up to 10 pictures each day. You can adjust how Geelko AI answers you in the AI settings; these settings only change the style of the response.</p>
+      <p>Geelko AI is free, with no chat time limit (Google's free service limits may still pause replies when it is very busy). You can make up to 20 pictures each day. You can adjust how Geelko AI answers you in the AI settings; these settings only change the style of the response.</p>
 
       <h3 id="t6">6. AI Chat History</h3>
       <p>When Chat History is enabled, Filtbo can save your AI conversations to your account so you can return to them later. Signed-in conversations are associated with your authenticated account. You can open AI Settings → Chat History and manually delete individual conversations. Conversations are kept until you delete them. So that Geelko AI can remember them, short extracts of your saved chats and your device's date and time are sent with your questions to Google Gemini. Picture descriptions are checked by Google Gemini and the pictures are made using Cloudflare's AI service. Guest history may be stored locally on your device. Deletion may not be instantaneous across every cached copy or device.</p>
@@ -8607,7 +8610,9 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const inline = t => esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
       .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g,'$1<em>$2</em>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/(<a [^>]*>.*?<\/a>|<code>.*?<\/code>)|(^|[\s(>])((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,!?:;)'*]|(?:[a-z0-9-]+\.)+(?:com|org|net|ng|io|app)\b(?![@.-]\w)(?:\/[^\s<>"]*[^\s<>".,!?:;)'*])?)/gi,
+        (m, skip, lead, url) => skip ? skip : lead + '<a href="' + (/^https?:/i.test(url) ? url : 'https://' + url) + '" target="_blank" rel="noopener noreferrer">' + url + '</a>');
     let out = '', list = null, code = null;
     const close = () => { if(list){ out += '</' + list + '>'; list = null; } };
     String(src).split('\n').forEach(raw => {
@@ -9131,6 +9136,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       aiSetThinking(false);
       if(res.ok && data.image){
         const div = aiChatAppendBubble('assistant','');
+        div.classList.add('ai-fade');
         const img = document.createElement('img');
         img.src = 'data:' + (data.mime || 'image/png') + ';base64,' + data.image;
         img.alt = prompt.slice(0,120);
@@ -9150,7 +9156,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         aiMarkPicture(img, gm, prompt.slice(0,200));
         aiHistorySave();
       } else if(data.error === 'daily_limit'){
-        fail('You have made your 10 pictures for today. You can make 10 more tomorrow (from 1:00 AM Nigeria time).');
+        fail('You have made your 20 pictures for today. You can make 20 more tomorrow (from 1:00 AM Nigeria time).');
       } else if(res.status === 401){
         fail('Please log in with your email again to make pictures.');
       } else if(res.status === 429){
@@ -9252,7 +9258,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       aiSetThinking(false);
 
       if(res?.ok && data?.reply){
-        aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest});
+        aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest})?.classList.add('ai-fade');
         notifyAiReply(data.reply);
         if(document.hidden || document.querySelector('.screen.active')?.id !== 'screen-ai-chat') aiUnseenReply = true;
         aiChatHistory.push({role:'assistant', content:data.reply, src:(data.sources||[]).slice(0,6)});
