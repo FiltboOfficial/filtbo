@@ -56,6 +56,11 @@ export async function onRequest({ request, env }) {
   const image = body.image && typeof body.image.data === 'string' ? body.image.data : null;
   if (image && (image.length > 700000 || !/^[A-Za-z0-9+/]+=*$/.test(image))) return json(400, { error: 'bad_image' });
 
+  // Optional size, 256 to 1920 on each side.
+  const side = (v) => (Number.isInteger(v) && v >= 256 && v <= 1920 ? v - (v % 16) : 0);
+  const width = side(body.width), height = side(body.height);
+  const sized = width && height ? { width, height } : null;
+
   const verdict = await check(env, prompt, image);
   if (!verdict) return json(502, { error: 'ai_unreachable' });
   if (!verdict.ok) return json(422, { error: 'image_blocked' });
@@ -67,10 +72,12 @@ export async function onRequest({ request, env }) {
 
   try {
     let out;
-    if (image) {
+    // The fast model only makes 1024x1024 squares, so other sizes and edits use the second model.
+    if (image || (sized && !(width === 1024 && height === 1024))) {
       const form = new FormData();
       form.append('prompt', verdict.prompt);
-      form.append('input_image_0', new Blob([Uint8Array.from(atob(image), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }), 'input.jpg');
+      if (sized) { form.append('width', String(width)); form.append('height', String(height)); }
+      if (image) form.append('input_image_0', new Blob([Uint8Array.from(atob(image), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }), 'input.jpg');
       const packed = new Response(form);
       out = await env.AI.run(EDIT_MODEL, { multipart: { body: packed.body, contentType: packed.headers.get('content-type') } });
     } else {
