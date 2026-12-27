@@ -16,6 +16,11 @@
   // Counts each person's 2 pictures a day.
   "durable_objects": { "bindings": [{ "name": "IMAGE_QUOTA", "class_name": "ImageQuota" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ImageQuota"] }],
+  // Used only by Cloudflare's preview builds (branches and pull requests).
+  "previews": {
+    "ai": { "binding": "AI" },
+    "durable_objects": { "bindings": [{ "name": "IMAGE_QUOTA", "class_name": "ImageQuota" }] }
+  },
   "triggers": {
     "crons": [
       "* * * * *"
