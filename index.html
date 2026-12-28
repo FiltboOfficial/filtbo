@@ -249,7 +249,6 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
   .ai-msg.user{align-self:flex-end; background:var(--amber-deep); color:#fff; border-bottom-right-radius:5px;}
   .ai-msg.assistant{align-self:flex-start; background:var(--white); color:var(--ink); border:1.5px solid var(--line); border-bottom-left-radius:5px;}
   .ai-msg.assistant.typing{color:#a39c8d; font-style:italic;}
-  .ai-msg.error{align-self:center; background:#fdecec; color:#a33; border:1px solid #f3c9c9; font-size:12.5px;}
   .ai-chat-tools{display:flex; align-items:center; gap:7px; flex:none;}
   .ai-chat-tool{width:40px; height:40px; border-radius:50%; border:1.5px solid var(--line); background:var(--paper); color:var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer;}
   .ai-chat-tool.active{background:var(--ink); color:var(--amber); border-color:var(--ink);}
@@ -8802,7 +8801,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(role === 'assistant' && /^Hi, I.m (Geelko AI|your AI assistant)/.test(text || '') && $('#aiChatMessages')?.textContent.includes('Ask me anything, share')) return; // greet only once
     const wrap = $('#aiChatMessages');
     const div = document.createElement('div');
-    div.className = 'ai-msg ' + role + (extraClass ? ' ' + extraClass : '');
+    // Notices (limits, rules, problems) look like a normal Geelko reply, never a red box.
+    div.className = 'ai-msg ' + (role === 'error' ? 'assistant ai-fade' : role) + (extraClass ? ' ' + extraClass : '');
     const isAi = role === 'assistant' && text && !extraClass;
     if(isAi) div.innerHTML = aiMd(text); else div.textContent = text;
     if(isAi){
@@ -8942,7 +8942,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   $('#aiAttachRemove')?.addEventListener('click', aiClearAttach);
   function aiTakeImage(file, isVideo){
     if(!file) return;
-    if(!/^image\//.test(file.type)){ aiChatAppendBubble('error','Please choose a picture file.'); return; }
+    if(!/^image\//.test(file.type)){ aiChatAppendBubble('error','I can only open picture files here. Please choose a picture.'); return; }
     const im = new Image(); const u = URL.createObjectURL(file);
     im.onload = () => {
       const max = 1280, k = Math.min(1, max / Math.max(im.width, im.height));
@@ -9107,7 +9107,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   function aiStartVoice(){
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if(!SpeechRecognition){
-      aiChatAppendBubble('error', 'Voice messages are not supported by this browser yet. You can still type your message.');
+      aiChatAppendBubble('error', 'I can’t use voice messages in this browser yet, but you can type your message to me.');
       return;
     }
     if(aiVoiceListening){ aiVoiceRecognition?.stop(); return; }
@@ -9135,7 +9135,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   $('#aiVoiceBtn')?.addEventListener('click', aiStartVoice);
 
   document.querySelectorAll('.ai-suggestion').forEach(btn=>btn.addEventListener('click',()=>{
-    if(!navigator.onLine){ aiChatAppendBubble('error','The AI Assistant needs an internet connection for this conversation. Please reconnect and try again.'); return; }
+    if(!navigator.onLine){ aiChatAppendBubble('error','I need an internet connection to chat. Please reconnect and try again.'); return; }
     const input=$('#aiChatInput');
     if(input){ input.value=btn.dataset.aiPrompt||''; input.focus(); }
   }));
@@ -9384,19 +9384,19 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         aiMarkPicture(img, gm, prompt.slice(0,200));
         aiHistorySave();
       } else if(data.error === 'daily_limit'){
-        fail('You have made your 20 pictures for today. You can make 20 more tomorrow (from 1:00 AM Nigeria time).');
+        fail('You’ve used all 20 pictures for today, so I can’t make another one yet. You can make 20 more from 1:00 AM Nigeria time. I’m still happy to chat in the meantime. 🙂');
       } else if(res.status === 401){
-        fail('Please log in with your email again to make pictures.');
+        fail('I can make that once you log in with your email again.');
       } else if(res.status === 429){
-        fail('Picture making is busy right now. Please try again later.');
+        fail('I can’t make pictures right this moment because it’s very busy. Please try again a little later.');
       } else if(data.error === 'image_blocked'){
-        fail('I can’t create that picture. Please try a different description.');
+        fail('I can’t create that picture because it goes against our content rules. Describe something different and I’ll gladly try.');
       } else {
-        fail('The AI Assistant couldn’t create that picture right now. Please try again later.');
+        fail('Sorry, I couldn’t create that picture just now. Please try again later.');
       }
     }catch(e){
       aiSetThinking(false);
-      aiChatAppendBubble('error','The AI Assistant couldn’t create that image. Please check your connection and try again.');
+      aiChatAppendBubble('error','Sorry, I couldn’t create that picture. Please check your connection and try again.');
     }
   }
 
@@ -9404,7 +9404,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(aiChatBusy || !(window.filtboAiAdult && window.filtboAiAdult())) return;
     if(aiLimitApplies() && aiLeftSec() <= 0){ aiShowGate(); return; }
     if(!navigator.onLine){
-      aiChatAppendBubble('error', "You're offline right now — AI Chat is unavailable until you reconnect.");
+      aiChatAppendBubble('error', 'You’re offline right now. Reconnect and I’ll be ready to chat.');
       return;
     }
     const input = $('#aiChatInput');
@@ -9509,19 +9509,19 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         aiChatHistory.push({role:'assistant', content:data.reply, src:(data.sources||[]).slice(0,6)});
         aiHistorySave();
       } else if(res?.status === 429 || data?.error === 'limit_reached'){
-        aiChatAppendBubble('error', 'You’ve reached your current AI usage limit. Your message was not cut off — please try again when your limit resets.');
+        aiChatAppendBubble('error', 'You’ve reached your chat limit for now, so I can’t answer just yet. Please try again when it resets.');
       } else if(res?.status === 401 || res?.status === 403){
-        aiChatAppendBubble('error', 'The AI Assistant is temporarily unavailable because its secure AI connection needs attention. Please try again later.');
+        aiChatAppendBubble('error', 'Sorry, I’m unavailable for the moment. Please try again later.');
       } else if(res && res.status >= 500){
-        aiChatAppendBubble('error', 'The AI Assistant is having a temporary connection problem. Please try again in a moment.');
+        aiChatAppendBubble('error', 'Sorry, I’m having a connection problem. Please try again in a moment.');
       } else if(lastError){
-        aiChatAppendBubble('error', "The AI Assistant couldn't connect right now. Your message is still here — please tap Send again when your connection is stable.");
+        aiChatAppendBubble('error', 'Sorry, I couldn’t connect. Please send your message again when your connection is steady.');
       } else {
-        aiChatAppendBubble('error', "The AI Assistant couldn't complete that request. Please try again.");
+        aiChatAppendBubble('error', 'Sorry, I can’t do that one. Please try asking in a different way.');
       }
     }catch(e){
       aiSetThinking(false);
-      aiChatAppendBubble('error', "The AI Assistant couldn't connect right now. Please try again.");
+      aiChatAppendBubble('error', 'Sorry, I couldn’t connect just now. Please try again.');
     }finally{
       aiChatBusy = false;
       $('#aiChatSend').disabled = false;
