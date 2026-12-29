@@ -41,16 +41,19 @@ function prefsText(p) {
 const modelList = (env) => [...new Set([env.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"].filter(Boolean))];
 const endpoint = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-async function askGemini(env, payload) {
+async function askGemini(env, payload, stream) {
   let last = null;
   for (const model of modelList(env)) {
     try {
-      const r = await fetch(endpoint(model), {
+      // The time limit is only for the answer to start, so a long streamed reply is never cut off.
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 16000);
+      const r = await fetch(stream ? endpoint(model).replace(":generateContent", ":streamGenerateContent?alt=sse") : endpoint(model), {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: payload,
-        signal: AbortSignal.timeout(16000)
+        signal: ctl.signal
       });
+      if (stream) clearTimeout(timer);
       if (r.ok) return r;
       console.log("Gemini error", model, r.status, (await r.clone().text()).slice(0, 500)); // shows in Cloudflare logs
       last = r;
@@ -86,6 +89,26 @@ async function statusReport(env) {
     }
   }
   return new Response(lines.join("\n\n"), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+// ----- Word-by-word replies -----
+// Reads Google's stream and gives back one piece of text at a time.
+async function* geminiPieces(res) {
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    let timer;
+    const { done, value } = await Promise.race([reader.read(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("stalled")), 16000); })]).finally(() => clearTimeout(timer));
+    buf += done ? "\n" : dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const c = JSON.parse(line.slice(5)).candidates?.[0] || {};
+      yield { text: (c.content?.parts || []).map(p => (p.thought ? "" : p.text || "")).join(""), grounding: c.groundingMetadata };
+    }
+    if (done) return;
+  }
 }
 
 // ----- Live search -----
@@ -171,17 +194,32 @@ export async function onRequest(context) {
       contents,
       ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { maxOutputTokens: 4096 }
-    }));
+    }), body.stream === true);
     if (r.status === 429) return json(429, { error: "limit_reached" });
     if (r.status === 400 || r.status === 401 || r.status === 403) return json(401, { error: "ai_key_problem" });
     if (!r.ok) return json(502, { error: "ai_upstream_error" });
-    const d = await r.json();
-    const reply = (d.candidates?.[0]?.content?.parts || []).map(p => (p.thought ? "" : p.text || "")).join("").trim();
-    if (!reply) return json(502, { error: "empty_reply" });
-    const want = canSearch && reply.match(/^SEARCH:\s*(news|web)\s*\|\s*(.+)/i);
-    if (want) return json(200, { lookup: { q: want[2].trim().slice(0, 200), news: want[1].toLowerCase() === "news" } });
+    let reply = "", gm = {}, pieces = null, live = false;
+    if (body.stream === true) {
+      pieces = geminiPieces(r);
+      // Hold back the first letters: SEARCH: and DRAW: are orders to the app, not words to show.
+      for (;;) {
+        const { value, done } = await pieces.next();
+        if (done) break;
+        reply += value.text;
+        if (value.grounding) gm = value.grounding;
+        const start = reply.trimStart().toUpperCase();
+        if (start && !["SEARCH:", "DRAW:"].some(o => o.startsWith(start) || start.startsWith(o))) { live = true; break; }
+      }
+    } else {
+      const d = await r.json();
+      reply = (d.candidates?.[0]?.content?.parts || []).map(p => (p.thought ? "" : p.text || "")).join("");
+      gm = d.candidates?.[0]?.groundingMetadata || {};
+    }
+
+    // Everything that is added once the whole reply is known.
+    const finish = () => {
+    reply = reply.trim();
     // Google sources used for the answer (shown under the reply), and Google's required search suggestions.
-    const gm = d.candidates?.[0]?.groundingMetadata || {};
     const seen = new Set();
     const sources = (gm.groundingChunks || []).map(c => c.web).filter(w => w && /^https:\/\//.test(w.uri || ""))
       .filter(w => !seen.has(w.uri) && seen.add(w.uri)).slice(0, 6).map(w => ({ title: String(w.title || "Source").slice(0, 60), url: w.uri }));
@@ -198,7 +236,34 @@ export async function onRequest(context) {
       ).catch(() => { /* the reply still goes back to the app */ });
       if (context.waitUntil) context.waitUntil(push);
     }
-    return json(200, { reply, sources, suggest });
+    return { reply, sources, suggest };
+    };
+
+    if (!live) {
+      reply = reply.trim();
+      if (!reply) return json(502, { error: "empty_reply" });
+      const want = canSearch && reply.match(/^SEARCH:\s*(news|web)\s*\|\s*(.+)/i);
+      if (want) return json(200, { lookup: { q: want[2].trim().slice(0, 200), news: want[1].toLowerCase() === "news" } });
+      return json(200, finish());
+    }
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter(), enc = new TextEncoder();
+    const send = o => writer.write(enc.encode(JSON.stringify(o) + "\n"));
+    const pump = (async () => {
+      try {
+        send({ t: reply }).catch(() => {});
+        for await (const p of pieces) {
+          if (p.grounding) gm = p.grounding;
+          if (p.text) { reply += p.text; await send({ t: p.text }); }
+        }
+        await send({ done: finish() });
+      } catch (e) {
+        console.log("Stream stopped", e && e.message);
+      }
+      await writer.close().catch(() => {});
+    })();
+    if (context.waitUntil) context.waitUntil(pump);
+    return new Response(readable, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json(502, { error: "ai_unreachable" });
   }

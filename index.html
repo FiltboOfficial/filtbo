@@ -1825,6 +1825,11 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   #screen-ai-chat .ai-think-txt{min-width:0; font:700 13px 'Manrope',sans-serif; background:linear-gradient(90deg,#0a4bb3 30%,#7db4ff 50%,#0a4bb3 70%) 0 0/220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:aiShine 1.8s linear infinite !important;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-think-txt{background-image:linear-gradient(90deg,#4d92ff 30%,#d3e6ff 50%,#4d92ff 70%);}
   .ai-think-time{flex:none; font:600 12px 'Manrope',sans-serif; opacity:.45; font-variant-numeric:tabular-nums;}
+  /* Working text and seconds: black in light mode, white in dark mode. */
+  #screen-ai-chat .ai-thinking .ai-think-txt{background:none !important; -webkit-text-fill-color:currentColor; color:#000 !important; animation:none !important;}
+  #screen-ai-chat .ai-thinking .ai-think-time{color:#000; opacity:1;}
+  html[data-filtbo-theme="dark"] #screen-ai-chat .ai-thinking .ai-think-txt{color:#fff !important;}
+  html[data-filtbo-theme="dark"] #screen-ai-chat .ai-thinking .ai-think-time{color:#fff;}
   @keyframes aiOrbit{to{transform:rotate(360deg);}}
   @keyframes aiOrbitDot{0%,100%{transform:rotate(var(--a)) translateY(-9px) scale(1);} 50%{transform:rotate(var(--a)) translateY(-4px) scale(.7);}}
   @keyframes aiShine{from{background-position:110% 0;} to{background-position:-110% 0;}}
@@ -9017,6 +9022,41 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
 
   let aiThinkTimer = null;
   // Shows exactly what Geelko is doing right now, with the seconds passed.
+  // Reads Geelko's answer. A streamed answer is shown word by word while it arrives.
+  async function aiReadReply(res){
+    if(!(res.headers.get('Content-Type') || '').includes('ndjson')){
+      const raw = await res.text();
+      try{ return raw ? JSON.parse(raw) : {}; }
+      catch(e){ return {error:'invalid_response', detail:raw.slice(0,300)}; }
+    }
+    const reader = res.body.getReader(), dec = new TextDecoder(), wrap = $('#aiChatMessages');
+    let buf = '', text = '', final = null, live = null;
+    try{
+      for(;;){
+        let timer;
+        const {done, value} = await Promise.race([reader.read(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('stalled')), 25000); })]).finally(() => clearTimeout(timer));
+        if(done) break;
+        buf += dec.decode(value, {stream:true});
+        const lines = buf.split('\n'); buf = lines.pop();
+        for(const line of lines){
+          if(!line) continue;
+          const o = JSON.parse(line);
+          if(o.done) final = o.done; else text += o.t || '';
+        }
+        if(text && !final){
+          if(!live){ aiSetThinking(false); live = document.createElement('div'); live.className = 'ai-msg assistant ai-live'; wrap.appendChild(live); }
+          const atEnd = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 80;
+          live.innerHTML = aiMd(text.replace(/\n\s*IMAGES:[\s\S]*$/i, '').replace(/\n\s*I(M(A(G(E(S)?)?)?)?)?$/i, ''));
+          if(atEnd) wrap.scrollTop = wrap.scrollHeight;
+        }
+      }
+    }catch(e){ reader.cancel().catch(() => {}); }
+    live?.remove();
+    // If the connection dropped part way, keep the words that already arrived.
+    if(final) return Object.assign(final, {streamed:true});
+    return text ? {reply: text + '\n\n(The connection dropped before I finished.)', streamed:true} : {error:'empty_reply'};
+  }
+
   function aiSetThinking(on, label){
     let div = document.querySelector('.ai-thinking');
     if(!on){ clearInterval(aiThinkTimer); div?.remove(); return null; }
@@ -9646,7 +9686,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     try{
       if(!sendImg && (animAfter || aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(animAfter ? text : userText, typingBubble); return; }
       const pushSub = await getAiPushSub();
-      let payload = JSON.stringify({ canSearch: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
+      let payload = JSON.stringify({ canSearch: true, stream: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
       let res = null;
       let data = null;
       let lastError = null;
@@ -9654,7 +9694,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       // One extra request to the server, used for the search steps.
       const ask = async extra => {
         const r = await fetch('/api/ai-chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(35000) : undefined});
-        return [r, await r.json().catch(() => ({}))];
+        return [r, await aiReadReply(r).catch(() => ({}))];
       };
 
       // A short retry protects against temporary mobile-network drops or a
@@ -9672,9 +9712,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
           });
           clearTimeout(timer);
 
-          const raw = await res.text();
-          try{ data = raw ? JSON.parse(raw) : {}; }
-          catch(e){ data = {error:'invalid_response', detail:raw.slice(0,300)}; }
+          data = await aiReadReply(res);
 
           // Retry only transient server failures. Do not retry usage-limit or
           // authentication/configuration failures.
@@ -9714,7 +9752,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
 
       if(res?.ok && data?.reply){
         data.reply = aiLimitRefs(data.reply);
-        aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest})?.classList.add('ai-fade');
+        const done = aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest});
+        if(!data.streamed) done?.classList.add('ai-fade');
         notifyAiReply(data.reply);
         if(document.hidden || document.querySelector('.screen.active')?.id !== 'screen-ai-chat') aiUnseenReply = true;
         aiChatHistory.push({role:'assistant', content:data.reply, src:(data.sources||[]).slice(0,6)});
