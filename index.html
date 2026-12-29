@@ -9099,10 +9099,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(!div){
       div = document.createElement('div');
       div.className = 'ai-thinking'; div.setAttribute('role','status');
-      div.innerHTML = '<span class="ai-orbit" aria-hidden="true"><i></i><i></i><i></i><b></b></span><span class="ai-think-txt"></span><span class="ai-think-time" aria-hidden="true"></span>';
-      const start = Date.now(), time = div.querySelector('.ai-think-time');
+      div.innerHTML = '<span class="ai-orbit" aria-hidden="true"><i></i><i></i><i></i><b></b></span><span class="ai-think-txt"></span>';
       clearInterval(aiThinkTimer);
-      aiThinkTimer = setInterval(() => { time.textContent = Math.floor((Date.now() - start) / 1000) + 's'; }, 500);
       wrap.appendChild(div);
     }
     div.querySelector('.ai-think-txt').textContent = label || 'Thinking about your question…';
@@ -9434,10 +9432,34 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const k = Math.min(1, 1080 / Math.max(im.width, im.height));
       c.width = Math.round(im.width * k / 2) * 2; c.height = Math.round(im.height * k / 2) * 2;
       const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
-      // A gentle camera move: ease in towards the picture and drift across it.
+      // A camera push and drift with soft light rays and floating specks of light.
+      // Everything returns to where it began, so the animation repeats without a jump.
+      const W = c.width, H = c.height, T = Math.PI * 2, dir = Math.random() < .5 ? -1 : 1;
+      const dot = document.createElement('canvas'); dot.width = dot.height = 32;
+      const d = dot.getContext('2d'), glow = d.createRadialGradient(16,16,0,16,16,16);
+      glow.addColorStop(0,'rgba(255,248,225,1)'); glow.addColorStop(1,'rgba(255,248,225,0)');
+      d.fillStyle = glow; d.fillRect(0,0,32,32);
+      const specks = Array.from({length:45}, () => ({x:Math.random(), y:Math.random(), r:.004 + Math.random() * .011, turn:Math.random(), rise:Math.random() < .3 ? 2 : 1}));
       const frame = p => {
-        const e = (1 - Math.cos(Math.PI * p)) / 2, s = 1.04 + .2 * e, w = c.width * s, h = c.height * s;
-        g.drawImage(im, -(w - c.width) * (.3 + .4 * e), -(h - c.height) * (.6 - .2 * e), w, h);
+        const e = (1 - Math.cos(T * p)) / 2, s = 1.06 + .2 * e, w = W * s, h = H * s;
+        g.drawImage(im, -(w - W) * (.5 + dir * .4 * Math.sin(T * p)), -(h - H) * (.55 - .2 * e), w, h);
+        g.save(); g.globalCompositeOperation = 'screen';
+        // Light rays from the top, swaying slowly.
+        const far = Math.hypot(W, H), from = W * (.5 - .3 * dir);
+        for(let i = 0; i < 4; i++){
+          const a = Math.PI / 2 + (i - 1.5) * .28 + .07 * Math.sin(T * p + i);
+          const ray = g.createLinearGradient(from, -H * .1, from + Math.cos(a) * far, Math.sin(a) * far);
+          ray.addColorStop(0, 'rgba(255,236,190,' + (.13 + .08 * Math.sin(T * (p + i / 4))) + ')'); ray.addColorStop(.85, 'rgba(255,236,190,0)');
+          g.fillStyle = ray; g.beginPath(); g.moveTo(from, -H * .1);
+          g.lineTo(from + Math.cos(a - .06) * far, Math.sin(a - .06) * far); g.lineTo(from + Math.cos(a + .06) * far, Math.sin(a + .06) * far); g.fill();
+        }
+        specks.forEach(q => {
+          const up = (q.y - p * q.rise + 2) % 1, x = q.x * W + Math.sin(T * (p + q.turn)) * W * .02, r = q.r * Math.max(W, H);
+          g.globalAlpha = Math.sin(Math.PI * up) * (.5 + .4 * Math.sin(T * (2 * p + q.turn)));
+          g.globalAlpha = Math.max(0, g.globalAlpha);
+          g.drawImage(dot, x - r, up * H - r, r * 2, r * 2);
+        });
+        g.restore();
       };
       frame(0);
       const stream = c.captureStream(30), rec = new MediaRecorder(stream, {mimeType:type, videoBitsPerSecond:5000000}), parts = [];
@@ -9616,13 +9638,11 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     const [bw, bh] = size || [1, 1];
     const box = document.createElement('div'); box.className = 'ai-msg assistant';
     box.innerHTML = '<div class="gk-making" role="status"><span>Generating your picture…</span><small></small></div>';
-    const frame = box.firstChild, clock = frame.querySelector('small'), began = Date.now();
+    const frame = box.firstChild;
     frame.style.aspectRatio = bw + ' / ' + bh;
     frame.style.maxWidth = Math.round(Math.min(320, 420 * bw / bh)) + 'px';
-    const shape = size ? bw + ' × ' + bh + ' · ' : '';
-    const tick = () => { clock.textContent = shape + Math.floor((Date.now() - began) / 1000) + 's'; };
-    tick(); const timer = setInterval(tick, 500);
-    const unbox = () => { clearInterval(timer); box.remove(); };
+    frame.querySelector('small').textContent = size ? bw + ' × ' + bh : '';
+    const unbox = () => box.remove();
     $('#aiChatMessages').appendChild(box);
     $('#aiChatMessages').scrollTop = $('#aiChatMessages').scrollHeight;
     try{
