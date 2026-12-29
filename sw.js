@@ -6,14 +6,14 @@
    • Shows push notifications, always with the Filtbo F.
    Live services (server functions, Firebase, payments, AI) are never touched.
    ========================================================================== */
-const VERSION = 'filtbo-v8';
+const VERSION = 'filtbo-v9';
 const SHELL   = 'filtbo-shell-' + VERSION;      // the app page + icons
 const BIBLE   = 'filtbo-bible-filtbo-v2';       // unchanged name, so chapters people already saved are kept
 const RUNTIME = 'filtbo-runtime-v1';            // Google Fonts
 const BIBLE_HOSTS = ['bible-api.com', 'api.getbible.net'];
 const NAV_TIMEOUT_MS = 3500;                    // slow connection? open the saved copy instead of waiting
 
-const SHELL_FILES = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/apple-touch-icon.png', '/favicon.ico'];
+const SHELL_FILES = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/apple-touch-icon.png', '/favicon.ico', '/geelko-tools.js'];
 
 /* ---------- install: save the app page + icons ---------- */
 self.addEventListener('install', (e) => {
