@@ -1640,6 +1640,9 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   .ai-move button{display:block; width:100%; min-height:46px; margin-bottom:8px; border:1px solid #555; border-radius:12px; background:transparent; color:#fff; font:700 14px inherit; text-align:left; padding:0 14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
   #screen-ai-chat button.ai-speak span{display:none;}
   #screen-ai-chat .ai-liked{outline:2px solid var(--amber);}
+  /* Search sources: white writing on blue, never brown. */
+  html #screen-ai-chat .ai-msg .ai-src.ai-web a.ai-chip{color:#fff !important; background:#2563eb !important; border-color:#2563eb !important; text-decoration:none;}
+  html[data-filtbo-theme="dark"] #screen-ai-chat .ai-msg .ai-src.ai-web .ai-src-label, html[data-filtbo-theme="dark"] #screen-ai-chat .ai-msg.assistant a{color:#fff !important;}
   #screen-ai-chat .ai-msg.ai-fade{animation:aiFadeIn .8s ease both;}
   @keyframes aiFadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
   #screen-ai-chat .ai-msg a{text-decoration:underline; overflow-wrap:anywhere;}
@@ -8741,7 +8744,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       try{
         const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages|pageprops&ppprop=disambiguation&piprop=thumbnail&pithumbsize=600&titles=' + encodeURIComponent(name));
         const page = Object.values((await r.json()).query.pages)[0];
-        if(!page.thumbnail || (page.pageprops && 'disambiguation' in page.pageprops)) return;
+        if(!page.thumbnail || aiHiddenPics().includes(page.thumbnail.source) || (page.pageprops && 'disambiguation' in page.pageprops)) return;
         const fig = document.createElement('a'); fig.target = '_blank'; fig.rel = 'noopener noreferrer';
         fig.href = 'https://en.wikipedia.org/?curid=' + page.pageid;
         const img = document.createElement('img'); img.alt = page.title; img.onerror = () => fig.remove(); img.src = page.thumbnail.source;
@@ -8829,7 +8832,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       if(pics.length) aiShowRefs(div, pics);
       const srcs = (meta && Array.isArray(meta.sources)) ? meta.sources.filter(x => x && /^https?:\/\//.test(x.url || '')).slice(0,6) : [];
       if(srcs.length){
-        const box = document.createElement('div'); box.className = 'ai-src';
+        const box = document.createElement('div'); box.className = 'ai-src ai-web';
         const lab = document.createElement('div'); lab.className = 'ai-src-label'; lab.textContent = meta.suggest ? 'Sources from Google' : 'Sources'; box.appendChild(lab);
         const row = document.createElement('div'); row.className = 'ai-chips';
         srcs.forEach(x => { const a = document.createElement('a'); a.className = 'ai-chip'; a.href = x.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = String(x.title || 'Source').slice(0,40); row.appendChild(a); });
@@ -9259,13 +9262,44 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     });
   }
   const aiPicKey = thumb => thumb.length + ':' + thumb.slice(-120);
+  // Saves go into a "Gospel Animation LLC" folder where the phone or computer allows it, otherwise to Downloads.
+  const AI_FOLDER = 'Gospel Animation LLC';
+  let aiSaveDir = null;
+  aiPicStore('readonly', s => s.get('save-dir')).then(h => { if(h) aiSaveDir = h; }).catch(() => {});
+  // Must run straight from the tap, so the browser lets us ask for permission.
+  async function aiFolder(){
+    if(!window.showDirectoryPicker) return null;
+    try{
+      if(aiSaveDir && (await aiSaveDir.requestPermission({mode:'readwrite'})) !== 'granted') return null;
+      if(!aiSaveDir){
+        const root = await window.showDirectoryPicker({mode:'readwrite', startIn:'pictures'});
+        aiSaveDir = root.name === AI_FOLDER ? root : await root.getDirectoryHandle(AI_FOLDER, {create:true});
+        Promise.resolve(aiPicStore('readwrite', s => s.put(aiSaveDir, 'save-dir'))).catch(() => {});
+      }
+      return aiSaveDir;
+    }catch(e){ return null; }
+  }
   async function aiSavePicture(img, btn){
-    const blob = await (await fetch(img.src)).blob();
-    const l = document.createElement('a'); l.href = URL.createObjectURL(blob);
-    l.download = 'filtbo-' + img.naturalWidth + 'x' + img.naturalHeight + '-' + Date.now() + '.' + (blob.type.split('/')[1] || 'jpg').replace('jpeg','jpg');
-    document.body.appendChild(l); l.click(); l.remove();
-    setTimeout(() => URL.revokeObjectURL(l.href), 30000);
-    btn.textContent = 'Saved ✓'; setTimeout(() => { btn.textContent = 'Save picture'; }, 2000);
+    const old = btn.textContent;
+    const dir = await aiFolder();
+    try{
+      const blob = await (await fetch(img.src)).blob();
+      const name = AI_FOLDER + ' ' + Date.now() + '.' + (blob.type.split('/')[1] || 'jpg').replace('jpeg','jpg');
+      let inFolder = false;
+      if(dir){
+        try{
+          const w = await (await dir.getFileHandle(name, {create:true})).createWritable();
+          await w.write(blob); await w.close(); inFolder = true;
+        }catch(e){ aiSaveDir = null; }
+      }
+      if(!inFolder){
+        const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name;
+        document.body.appendChild(l); l.click(); l.remove();
+        setTimeout(() => URL.revokeObjectURL(l.href), 30000);
+      }
+      btn.textContent = inFolder ? 'Saved to folder ✓' : 'Saved to Downloads ✓';
+    }catch(e){ btn.textContent = 'Could not save'; }
+    setTimeout(() => { btn.textContent = old; }, 2500);
   }
   function aiSaveButton(img){
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Save picture';
@@ -9308,21 +9342,57 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     img.classList.add('ai-gen-img'); img.style.cursor = 'pointer';
     img._msg = msg; img._prompt = prompt;
   }
+  function aiHiddenPics(){ try{ return JSON.parse(localStorage.getItem('aiHiddenPics')) || []; }catch(e){ return []; } }
+  // Pinch, double tap or the + and - buttons to zoom; drag to move around.
+  function aiZoom(v){
+    const pane = v.querySelector('[data-pane]'), pic = pane.querySelector('img'), points = new Map();
+    let z = 1, x = 0, y = 0, gap = 0, lastTap = 0;
+    const draw = () => {
+      z = Math.min(5, Math.max(1, z));
+      const mx = pane.clientWidth * (z - 1) / 2, my = pane.clientHeight * (z - 1) / 2;
+      x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
+      pic.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
+    };
+    pane.addEventListener('pointerdown', e => {
+      points.set(e.pointerId, e); pane.setPointerCapture(e.pointerId);
+      if(points.size === 1){ if(Date.now() - lastTap < 300){ z = z > 1 ? 1 : 2.5; draw(); lastTap = 0; } else lastTap = Date.now(); }
+      else { gap = 0; lastTap = 0; }
+    });
+    pane.addEventListener('pointermove', e => {
+      const was = points.get(e.pointerId); if(!was) return;
+      points.set(e.pointerId, e);
+      if(points.size === 2){
+        const [a, b] = [...points.values()], now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if(gap) z *= now / gap;
+        gap = now;
+      } else { x += e.clientX - was.clientX; y += e.clientY - was.clientY; }
+      draw();
+    });
+    ['pointerup','pointercancel'].forEach(n => pane.addEventListener(n, e => { points.delete(e.pointerId); gap = 0; }));
+    return by => { z *= by; draw(); };
+  }
   function aiOpenPicture(img){
+    const ref = img.closest('.ai-pics a'); // an example picture, not one the AI made
     const v = document.createElement('div');
     v.setAttribute('role','dialog');
     v.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));';
     const btn = 'flex:1;min-height:46px;border:1px solid #555;border-radius:12px;background:#1b1916;color:#fff;font:700 14px inherit;';
-    v.innerHTML = '<img alt="" style="max-width:100%;max-height:60vh;object-fit:contain;margin:0 auto">'
+    v.innerHTML = '<div data-pane style="height:56vh;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center"><img alt="" draggable="false" style="max-width:100%;max-height:100%;object-fit:contain"></div>'
+      + '<div style="display:flex;gap:8px"><button data-a="out" aria-label="Zoom out" style="'+btn+'">−</button><button data-a="in" aria-label="Zoom in" style="'+btn+'">+</button></div>'
+      + (ref ? '<a data-more target="_blank" rel="noopener noreferrer" style="color:#fff;text-align:center">View more on Wikipedia</a>' : '')
       + '<div data-edit style="display:none;gap:8px"><input aria-label="What to change" placeholder="What should change?" style="flex:1;min-width:0;border-radius:12px;border:1px solid #555;background:#111;color:#fff;padding:12px;font-size:16px"><button data-a="apply" style="'+btn+'flex:none;padding:0 16px">Apply</button></div>'
-      + '<div style="display:flex;gap:8px">' + ['edit:Edit','save:Save','share:Share','delete:Delete','close:Close'].map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
+      + '<div style="display:flex;gap:8px">' + (ref ? [] : ['edit:Edit']).concat('save:Save','share:Share','delete:Delete','close:Close').map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
     v.querySelector('img').src = img.src;
+    if(ref) v.querySelector('[data-more]').href = ref.href;
+    const zoom = aiZoom(v);
     const box = v.querySelector('[data-edit]'), input = box.querySelector('input');
     v.addEventListener('click', async e => {
       const b = e.target.closest('button'); if(!b) return;
       const a = b.dataset.a;
       if(a === 'close') v.remove();
-      else if(a === 'save') aiSavePicture(img, b).then(() => { setTimeout(() => { b.textContent = 'Save'; }, 2100); });
+      else if(a === 'in') zoom(1.5);
+      else if(a === 'out') zoom(1 / 1.5);
+      else if(a === 'save') aiSavePicture(img, b);
       else if(a === 'edit'){ box.style.display = 'flex'; input.focus(); }
       else if(a === 'apply'){
         const change = input.value.trim(); if(!change || aiChatBusy) return;
@@ -9338,6 +9408,10 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       }
       else if(a === 'delete'){
         if(!b.dataset.sure){ b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
+        if(ref){
+          try{ localStorage.setItem('aiHiddenPics', JSON.stringify(aiHiddenPics().concat(img.src).slice(-300))); }catch(err){}
+          ref.remove(); v.remove(); return;
+        }
         const i = aiChatHistory.indexOf(img._msg);
         if(i > -1) aiChatHistory.splice(i, 1);
         img.closest('.ai-msg')?.remove();
@@ -9350,6 +9424,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   document.addEventListener('click', e => {
     const img = e.target.closest && e.target.closest('#aiChatMessages img.ai-gen-img');
     if(img) aiOpenPicture(img);
+    const ex = e.target.closest && e.target.closest('#aiChatMessages .ai-pics a');
+    if(ex){ e.preventDefault(); aiOpenPicture(ex.querySelector('img')); }
   });
 
   async function aiMakeImage(text, typingBubble, asked){
