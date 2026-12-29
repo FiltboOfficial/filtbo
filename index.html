@@ -1396,7 +1396,7 @@ html[data-font="handwritten"] body, html[data-font="handwritten"] body *:not(svg
 .as-dots button.on{width:24px; background:#fff;}
 .as-float{animation:asFloat 4.5s ease-in-out infinite;}
 .as-bar{transform-box:fill-box; transform-origin:center; animation:asBar 1.2s ease-in-out infinite;}
-.as-bar.b2{animation-delay:.15s;} .as-bar.b3{animation-delay:.3s;} .as-bar.b4{animation-delay:.45s;}
+.as-bar.b2{animation-delay:.15s !important;} .as-bar.b3{animation-delay:.3s !important;} .as-bar.b4{animation-delay:.45s;}
 @keyframes asFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes asBar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.55)}}
 @media (prefers-reduced-motion:reduce){.as-float,.as-bar{animation:none}.as-track{transition:none}}
@@ -1809,6 +1809,22 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   .ai-editbar{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 12px 6px; padding:8px 8px 8px 14px; border-radius:12px; border-left:3px solid var(--ai-accent); background:var(--ai-soft); color:var(--ai-text); font:700 12.5px 'Manrope',sans-serif;}
   .ai-editbar button{border:0; background:transparent; color:var(--ai-accent); font:800 12.5px 'Manrope',sans-serif; padding:6px 10px; cursor:pointer;}
   @keyframes aiMmUp{from{transform:translateY(100%);}to{transform:translateY(0);}}
+</style>
+<style id="filtbo-ai-working">
+  /* Geelko's own working indicator: three blue dots circling a breathing core, with a live label. */
+  #screen-ai-chat .ai-thinking{display:flex; align-items:center; gap:11px; padding:6px 0;}
+  #screen-ai-chat .ai-orbit{position:relative; width:22px; height:22px; flex:none; animation:aiOrbit 1.5s cubic-bezier(.6,.15,.4,.85) infinite !important;}
+  #screen-ai-chat .ai-orbit i{position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px; border-radius:50%; animation:aiOrbitDot 1.5s ease-in-out infinite !important;}
+  #screen-ai-chat .ai-orbit i:nth-child(1){background:#0a4bb3; --a:0deg;}
+  #screen-ai-chat .ai-orbit i:nth-child(2){background:#0f66f2; --a:120deg; animation-delay:.15s !important;}
+  #screen-ai-chat .ai-orbit i:nth-child(3){background:#5ea0ff; --a:240deg; animation-delay:.3s !important;}
+  #screen-ai-chat .ai-orbit b{position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px; border-radius:50%; background:#0f66f2; box-shadow:0 0 8px 3px rgba(15,102,242,.45);}
+  #screen-ai-chat .ai-think-txt{min-width:0; font:700 13px 'Manrope',sans-serif; background:linear-gradient(90deg,#0a4bb3 30%,#7db4ff 50%,#0a4bb3 70%) 0 0/220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:aiShine 1.8s linear infinite !important;}
+  html[data-filtbo-theme="dark"] #screen-ai-chat .ai-think-txt{background-image:linear-gradient(90deg,#4d92ff 30%,#d3e6ff 50%,#4d92ff 70%);}
+  .ai-think-time{flex:none; font:600 12px 'Manrope',sans-serif; opacity:.45; font-variant-numeric:tabular-nums;}
+  @keyframes aiOrbit{to{transform:rotate(360deg);}}
+  @keyframes aiOrbitDot{0%,100%{transform:rotate(var(--a)) translateY(-9px) scale(1);} 50%{transform:rotate(var(--a)) translateY(-4px) scale(.7);}}
+  @keyframes aiShine{from{background-position:110% 0;} to{background-position:-110% 0;}}
 </style>
 </head>
 <body>
@@ -8814,7 +8830,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const srcs = (meta && Array.isArray(meta.sources)) ? meta.sources.filter(x => x && /^https?:\/\//.test(x.url || '')).slice(0,6) : [];
       if(srcs.length){
         const box = document.createElement('div'); box.className = 'ai-src';
-        const lab = document.createElement('div'); lab.className = 'ai-src-label'; lab.textContent = 'Sources from Google'; box.appendChild(lab);
+        const lab = document.createElement('div'); lab.className = 'ai-src-label'; lab.textContent = meta.suggest ? 'Sources from Google' : 'Sources'; box.appendChild(lab);
         const row = document.createElement('div'); row.className = 'ai-chips';
         srcs.forEach(x => { const a = document.createElement('a'); a.className = 'ai-chip'; a.href = x.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = String(x.title || 'Source').slice(0,40); row.appendChild(a); });
         box.appendChild(row);
@@ -8996,27 +9012,24 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   });
 
   let aiThinkTimer = null;
-  function aiSetThinking(on, steps){
-    const existing = document.querySelector('.ai-thinking');
-    if(on){
-      if(existing) return existing;
-      const wrap = $('#aiChatMessages');
-      if(!wrap) return null;
-      const div = document.createElement('div');
-      div.className = 'ai-thinking';
-      const list = ['Working on your answer…'];
-      div.innerHTML = '<span class="ai-thinking-spinner"></span><span class="ai-think-txt"></span>';
-      const txt = div.querySelector('.ai-think-txt'); let i = 0;
-      txt.textContent = list[0];
+  // Shows exactly what Geelko is doing right now, with the seconds passed.
+  function aiSetThinking(on, label){
+    let div = document.querySelector('.ai-thinking');
+    if(!on){ clearInterval(aiThinkTimer); div?.remove(); return null; }
+    const wrap = $('#aiChatMessages');
+    if(!wrap) return null;
+    if(!div){
+      div = document.createElement('div');
+      div.className = 'ai-thinking'; div.setAttribute('role','status');
+      div.innerHTML = '<span class="ai-orbit" aria-hidden="true"><i></i><i></i><i></i><b></b></span><span class="ai-think-txt"></span><span class="ai-think-time" aria-hidden="true"></span>';
+      const start = Date.now(), time = div.querySelector('.ai-think-time');
       clearInterval(aiThinkTimer);
-      aiThinkTimer = setInterval(() => { if(i < list.length - 1){ i++; txt.textContent = list[i]; } }, 4000);
+      aiThinkTimer = setInterval(() => { time.textContent = Math.floor((Date.now() - start) / 1000) + 's'; }, 500);
       wrap.appendChild(div);
-      wrap.scrollTop = wrap.scrollHeight;
-      return div;
     }
-    clearInterval(aiThinkTimer);
-    existing?.remove();
-    return null;
+    div.querySelector('.ai-think-txt').textContent = label || 'Thinking about your question…';
+    wrap.scrollTop = wrap.scrollHeight;
+    return div;
   }
 
   const AI_WELCOME_ONCE_KEY = 'filtboAiWelcomeShownV1';
@@ -9446,17 +9459,23 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     $('#aiChatInput').disabled = true;
     $('#aiVoiceBtn').disabled = true;
     const ab=$('#aiAttachBtn'); if(ab) ab.disabled = true;
-    const typingBubble = aiSetThinking(true, sendImg ? ['Looking at your picture…','Reading the details…','Working on your answer…','Almost there…']
-      : aiIsImageRequest(userText) ? ['Creating your image…','Adding the details…','Almost ready…']
+    const typingBubble = aiSetThinking(true, sendImg ? (sendImg.video ? 'Watching your video…' : 'Looking at your picture…')
+      : aiIsImageRequest(userText) ? 'Creating your picture…'
       : null);
 
     try{
       if(!sendImg && (aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(userText, typingBubble); return; }
       const pushSub = await getAiPushSub();
-      const payload = JSON.stringify({ messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
+      let payload = JSON.stringify({ canSearch: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
       let res = null;
       let data = null;
       let lastError = null;
+
+      // One extra request to the server, used for the search steps.
+      const ask = async extra => {
+        const r = await fetch('/api/ai-chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(35000) : undefined});
+        return [r, await r.json().catch(() => ({}))];
+      };
 
       // A short retry protects against temporary mobile-network drops or a
       // brief server/Gemini hiccup without making the user resend the message.
@@ -9487,8 +9506,20 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
           lastError = e;
         }
         if(attempt === 0){
+          aiSetThinking(true, 'Connection is slow, trying again…');
           await new Promise(resolve => setTimeout(resolve, 900));
         }
+      }
+
+      // Geelko asked to search: do it step by step and say what is happening.
+      if(res?.ok && data?.lookup){
+        const {q, news} = data.lookup;
+        aiSetThinking(true, (news ? 'Searching the news for “' : 'Searching the web for “') + q + '”…');
+        const [, got] = await ask({lookup:{q, news}});
+        const found = got.found || [];
+        aiSetThinking(true, found.length ? 'Reading ' + found.length + (found.length === 1 ? ' source' : ' sources') + ' and writing your answer…' : 'Nothing found, writing what I know…');
+        [res, data] = await ask({found, canSearch:false});
+        lastError = null;
       }
 
       aiSetThinking(false);
@@ -9496,7 +9527,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       // Geelko answers "DRAW: ..." when the person wants a picture, however they asked for it.
       const draw = !sendImg && res?.ok && String(data?.reply || '').match(/^DRAW:\s*(.+)/);
       if(draw){
-        aiSetThinking(true, ['Creating your image…','Adding the details…','Almost ready…']);
+        aiSetThinking(true, 'Creating your picture…');
         await aiMakeImage(draw[1], null, userText);
         return;
       }
