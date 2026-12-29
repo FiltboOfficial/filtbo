@@ -2,6 +2,10 @@
 // Kept quietly in a cookie, so nothing shows in the app until the last message.
 import { onRequest as chat } from './geelko.js';
 import { json } from '../lib/util.js';
+import { userFromRequest } from '../lib/auth.js';
+
+// These accounts have no chat time limit. The sign-in is checked with Google, so typing an email is not enough.
+const NO_LIMIT = ['gospelanimationlcc@gmail.com', 'joshwinnerbtc@gmail.com', 'joshuaorah5@gmail.com'];
 
 const USE_MS = 30 * 60000, REST_MS = 3 * 3600000, MAX_GAP_MS = 5 * 60000;
 const LAST_MESSAGE = "We've had a good long chat, so this is my last message for now. I'll be ready again in 3 hours. See you then, and God bless you. 🙏";
@@ -32,7 +36,12 @@ export async function onRequest(context) {
   // Only the chat screen sends canSearch.
   if (body.canSearch === undefined || body.lookup) return chat(context);
   // Search steps belong to a message that is already counted.
-  const time = (body.found || body.github?.log?.length) ? null : chatTime(request);
+  let time = (body.found || body.github?.log?.length) ? null : chatTime(request);
+  // Only checked when the limit is reached, so ordinary replies are not slowed down.
+  if (time?.locked || time?.over) {
+    const user = await userFromRequest(request, context.env);
+    if (user?.verified && NO_LIMIT.includes(user.email)) time = null;
+  }
   if (time?.locked) return json(429, { error: 'limit_reached' });
 
   let res;
