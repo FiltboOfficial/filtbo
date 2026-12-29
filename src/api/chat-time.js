@@ -1,4 +1,5 @@
-// Geelko AI chat time: 30 minutes of chatting, one last message, then a 3 hour rest.
+//const USE_MS = 30 * 60000, REST_MS = 3 * 3600000, MAX_GAP_MS = 5 * 60000;
+const LAST_MESSAGE = "We've had a good long chat, so this is my last message for now. I'll be ready again in 3 hours. See you then, and God bless you. 🙏"; Geelko AI chat time: 30 minutes of chatting, one last message, then a 3 hour rest.
 // Kept quietly in a cookie, so nothing shows in the app until the last message.
 import { onRequest as chat } from './geelko.js';
 import { json } from '../lib/util.js';
