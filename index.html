@@ -8721,8 +8721,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     return out;
   }
 
-  // Reference pictures: free ones from Wikipedia, up to 47 a day on each phone.
-  const AI_REF_PER_DAY = 47;
+  // Reference pictures: free ones from Wikipedia, up to 57 a day on each phone.
+  const AI_REF_PER_DAY = 57;
   function aiLimitRefs(reply){
     return String(reply).replace(/\n\s*IMAGES:(.*)\s*$/i, (m, names) => {
       const day = new Date().toDateString();
