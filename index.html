@@ -9379,7 +9379,9 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   }
 
   // ---- 5-second animations, made on the phone itself, so they cost nothing and use no AI credits ----
-  const AI_ANIMS_PER_DAY = 3;
+  // The app owner's own account gets 50 a day; everyone else keeps the normal limits.
+  const aiIsOwner = () => aiOwner() === 'gospelanimationlcc@gmail.com';
+  const aiAnimsPerDay = () => aiIsOwner() ? 50 : 3;
   let aiAnimBusy = false;
   const aiAnimKey = () => 'aiAnims:' + (aiOwner() || 'guest');
   function aiAnimCount(){ try{ const d = JSON.parse(localStorage.getItem(aiAnimKey())); return d && d.day === new Date().toDateString() ? d.n : 0; }catch(e){ return 0; } }
@@ -9387,7 +9389,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   async function aiAnimate(src){
     const say = t => aiChatAppendBubble('assistant', t);
     if(aiAnimBusy) return;
-    if(aiAnimCount() >= AI_ANIMS_PER_DAY){ say('You’ve made all ' + AI_ANIMS_PER_DAY + ' animations for today. You can make ' + AI_ANIMS_PER_DAY + ' more tomorrow. 🙂'); return; }
+    if(aiAnimCount() >= aiAnimsPerDay()){ say('You’ve made all ' + aiAnimsPerDay() + ' animations for today. You can make ' + aiAnimsPerDay() + ' more tomorrow. 🙂'); return; }
     const c = document.createElement('canvas');
     const type = window.MediaRecorder && c.captureStream && ['video/mp4','video/webm;codecs=vp9','video/webm'].find(t => MediaRecorder.isTypeSupported(t));
     if(!type){ say('This phone’s browser can’t record animations. Updating Chrome may fix that.'); return; }
@@ -9417,7 +9419,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const n = aiAnimCount() + 1;
       try{ localStorage.setItem(aiAnimKey(), JSON.stringify({day:new Date().toDateString(), n})); }catch(e){}
       wait.remove();
-      const div = say('Here is your animation. Tap it to zoom. Save it to keep it. ' + (AI_ANIMS_PER_DAY - n) + ' left today.');
+      const div = say('Here is your animation. Tap it to zoom. Save it to keep it. ' + (aiAnimsPerDay() - n) + ' left today.');
       const url = URL.createObjectURL(blob);
       const vid = document.createElement('video'); vid.src = url; vid.autoplay = vid.loop = vid.muted = true; vid.playsInline = true;
       vid.setAttribute('aria-label', 'Animation, tap to zoom'); vid.onclick = () => aiOpenVideo(url);
@@ -9605,7 +9607,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         aiHistorySave();
         if(window.aiAnimNext){ window.aiAnimNext = false; aiAnimate(img.src); }
       } else if(data.error === 'daily_limit'){
-        fail('You’ve used all 20 pictures for today, so I can’t make another one yet. You can make 20 more from 1:00 AM Nigeria time. I’m still happy to chat in the meantime. 🙂');
+        const most = aiIsOwner() ? 50 : 20;
+        fail('You’ve used all ' + most + ' pictures for today, so I can’t make another one yet. You can make ' + most + ' more from 1:00 AM Nigeria time. I’m still happy to chat in the meantime. 🙂');
       } else if(data.error === 'credits_used'){
         fail('Today’s free picture-making is used up for everyone. It comes back at 1:00 AM Nigeria time. I can still animate a picture you already have, or one you attach: just say “animate it”.');
       } else if(res.status === 401){

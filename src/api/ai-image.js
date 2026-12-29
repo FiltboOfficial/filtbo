@@ -2,6 +2,7 @@
 // Pictures are made by Cloudflare's own free AI (binding "AI" in wrangler.jsonc). The daily limit per person is set in the IMAGE_QUOTA counter.
 import { json } from '../lib/util.js';
 import { userFromRequest } from '../lib/auth.js';
+import { OWNER_EMAIL } from '../lib/quota.js';
 
 const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const EDIT_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'; // can change an existing picture
@@ -66,7 +67,7 @@ export async function onRequest({ request, env }) {
   if (!verdict.ok) return json(422, { error: 'image_blocked' });
 
   const counter = env.IMAGE_QUOTA.get(env.IMAGE_QUOTA.idFromName(user.uid));
-  const count = async (action) => (await counter.fetch('https://quota' + action)).json();
+  const count = async (action) => (await counter.fetch('https://quota' + action + (user.email === OWNER_EMAIL ? '?owner=1' : ''))).json();
   const slot = await count('/take');
   if (!slot.ok) return json(429, { error: 'daily_limit' });
 
