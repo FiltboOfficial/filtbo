@@ -8742,12 +8742,13 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     div.insertBefore(row, div.querySelector('.ai-src, .ai-actions'));
     names.forEach(async name => {
       try{
-        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages|pageprops&ppprop=disambiguation&piprop=thumbnail&pithumbsize=600&titles=' + encodeURIComponent(name));
+        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages|pageprops&ppprop=disambiguation&piprop=thumbnail%7Coriginal&pithumbsize=600&titles=' + encodeURIComponent(name));
         const page = Object.values((await r.json()).query.pages)[0];
         if(!page.thumbnail || aiHiddenPics().includes(page.thumbnail.source) || (page.pageprops && 'disambiguation' in page.pageprops)) return;
         const fig = document.createElement('a'); fig.target = '_blank'; fig.rel = 'noopener noreferrer';
         fig.href = 'https://en.wikipedia.org/?curid=' + page.pageid;
         const img = document.createElement('img'); img.alt = page.title; img.onerror = () => fig.remove(); img.src = page.thumbnail.source;
+        if(page.original && page.original.width <= 4000 && !/\.svg$/i.test(page.original.source)) img.dataset.full = page.original.source;
         const cap = document.createElement('span'); cap.textContent = page.title + ' · Wikipedia';
         fig.append(img, cap); row.appendChild(fig);
       }catch(e){}
@@ -9336,6 +9337,75 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       || /^(generate|imagine)\s+(me\s+)?(an?)\s+(?!list|prayer|sermon|plan|quiz|summary|story|poem|verse|study|reply|message)\S/i.test(p);
   }
 
+  // ---- 5-second animations, made on the phone itself, so they cost nothing and use no AI credits ----
+  const AI_ANIMS_PER_DAY = 3;
+  let aiAnimBusy = false;
+  const aiAnimKey = () => 'aiAnims:' + (aiOwner() || 'guest');
+  function aiAnimCount(){ try{ const d = JSON.parse(localStorage.getItem(aiAnimKey())); return d && d.day === new Date().toDateString() ? d.n : 0; }catch(e){ return 0; } }
+  function aiLastPicture(){ const all = document.querySelectorAll('#aiChatMessages img.ai-gen-img, #aiChatMessages img.ai-user-img'); return all.length ? all[all.length - 1].src : ''; }
+  async function aiAnimate(src){
+    const say = t => aiChatAppendBubble('assistant', t);
+    if(aiAnimBusy) return;
+    if(aiAnimCount() >= AI_ANIMS_PER_DAY){ say('You’ve made all ' + AI_ANIMS_PER_DAY + ' animations for today. You can make ' + AI_ANIMS_PER_DAY + ' more tomorrow. 🙂'); return; }
+    const c = document.createElement('canvas');
+    const type = window.MediaRecorder && c.captureStream && ['video/mp4','video/webm;codecs=vp9','video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    if(!type){ say('This phone’s browser can’t record animations. Updating Chrome may fix that.'); return; }
+    aiAnimBusy = true;
+    const wait = say('Animating your picture… keep this screen open for a few seconds.');
+    try{
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+      const k = Math.min(1, 1080 / Math.max(im.width, im.height));
+      c.width = Math.round(im.width * k / 2) * 2; c.height = Math.round(im.height * k / 2) * 2;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      // A gentle camera move: ease in towards the picture and drift across it.
+      const frame = p => {
+        const e = (1 - Math.cos(Math.PI * p)) / 2, s = 1.04 + .2 * e, w = c.width * s, h = c.height * s;
+        g.drawImage(im, -(w - c.width) * (.3 + .4 * e), -(h - c.height) * (.6 - .2 * e), w, h);
+      };
+      frame(0);
+      const stream = c.captureStream(30), rec = new MediaRecorder(stream, {mimeType:type, videoBitsPerSecond:5000000}), parts = [];
+      rec.ondataavailable = e => { if(e.data.size) parts.push(e.data); };
+      const done = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = no; });
+      rec.start();
+      const start = performance.now();
+      // A timer, not screen frames, so it still finishes if the screen is switched away.
+      await new Promise(ok => { const t = setInterval(() => { const p = Math.min(1, (performance.now() - start) / 5000); frame(p); if(p === 1){ clearInterval(t); ok(); } }, 33); });
+      rec.stop(); await done; stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(parts, {type:type.split(';')[0]});
+      if(!blob.size) throw new Error('empty');
+      const n = aiAnimCount() + 1;
+      try{ localStorage.setItem(aiAnimKey(), JSON.stringify({day:new Date().toDateString(), n})); }catch(e){}
+      wait.remove();
+      const div = say('Here is your animation. Tap it to zoom. Save it to keep it. ' + (AI_ANIMS_PER_DAY - n) + ' left today.');
+      const url = URL.createObjectURL(blob);
+      const vid = document.createElement('video'); vid.src = url; vid.autoplay = vid.loop = vid.muted = true; vid.playsInline = true;
+      vid.setAttribute('aria-label', 'Animation, tap to zoom'); vid.onclick = () => aiOpenVideo(url);
+      vid.style.cssText = 'display:block;width:100%;max-width:320px;border-radius:14px;margin:2px 0 8px;';
+      const save = aiSaveButton({src:url}); save.textContent = 'Save animation';
+      div.insertBefore(vid, div.firstChild); vid.after(save);
+      $('#aiChatMessages').scrollTop = $('#aiChatMessages').scrollHeight;
+    }catch(e){ wait.remove(); say('Sorry, I couldn’t animate that picture. Please try again.'); }
+    finally{ aiAnimBusy = false; }
+  }
+
+  function aiOpenVideo(url){
+    const v = document.createElement('div'); v.setAttribute('role','dialog');
+    v.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000;display:flex;flex-direction:column;gap:10px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));';
+    const btn = 'flex:1;min-height:46px;border:1px solid #555;border-radius:12px;background:#1b1916;color:#fff;font:700 14px inherit;';
+    v.innerHTML = '<div data-pane style="flex:1;min-height:0;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center"><video autoplay loop muted playsinline style="max-width:100%;max-height:100%"></video></div>'
+      + '<div style="display:flex;gap:8px">' + ['out:−','in:+','save:Save','close:Close'].map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
+    v.querySelector('video').src = url;
+    const zoom = aiZoom(v);
+    v.querySelector('video').addEventListener('loadedmetadata', () => zoom(1));
+    v.addEventListener('click', e => {
+      const b = e.target.closest('button'); if(!b) return;
+      if(b.dataset.a === 'close') v.remove();
+      else if(b.dataset.a === 'save') aiSavePicture({src:url}, b);
+      else zoom(b.dataset.a === 'in' ? 1.5 : 1 / 1.5);
+    });
+    document.body.appendChild(v);
+  }
+
   // ---- tap a picture to edit, share or delete it ----
   let aiEditSource = null;
   function aiMarkPicture(img, msg, prompt){
@@ -9343,46 +9413,65 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     img._msg = msg; img._prompt = prompt;
   }
   function aiHiddenPics(){ try{ return JSON.parse(localStorage.getItem('aiHiddenPics')) || []; }catch(e){ return []; } }
-  // Pinch, double tap or the + and - buttons to zoom; drag to move around.
+  // Zoom stays under the fingers: pinch, double tap, mouse wheel or + and -. Drag to move, never past the edge.
   function aiZoom(v){
-    const pane = v.querySelector('[data-pane]'), pic = pane.querySelector('img'), points = new Map();
-    let z = 1, x = 0, y = 0, gap = 0, lastTap = 0;
-    const draw = () => {
-      z = Math.min(5, Math.max(1, z));
-      const mx = pane.clientWidth * (z - 1) / 2, my = pane.clientHeight * (z - 1) / 2;
+    const pane = v.querySelector('[data-pane]'), pic = pane.querySelector('img, video'), points = new Map();
+    let z = 1, x = 0, y = 0, tap = null, down = null;
+    const draw = smooth => {
+      const mx = Math.max(0, (pic.offsetWidth * z - pane.clientWidth) / 2), my = Math.max(0, (pic.offsetHeight * z - pane.clientHeight) / 2);
       x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
-      pic.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
+      pic.style.transition = smooth ? 'transform .22s ease-out' : 'none';
+      pic.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + z + ')';
     };
+    const at = (cx, cy) => { const r = pane.getBoundingClientRect(); return [cx - r.left - r.width / 2, cy - r.top - r.height / 2]; };
+    // Change the zoom while the spot (px, py) stays where it is.
+    const zoomAt = (nz, px, py, smooth) => {
+      nz = Math.min(10, Math.max(1, nz)); const k = nz / z;
+      x = px - (px - x) * k; y = py - (py - y) * k; z = nz; draw(smooth);
+    };
+    const two = () => { const [a, b] = [...points.values()]; return {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), c: at((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)}; };
     pane.addEventListener('pointerdown', e => {
-      points.set(e.pointerId, e); pane.setPointerCapture(e.pointerId);
-      if(points.size === 1){ if(Date.now() - lastTap < 300){ z = z > 1 ? 1 : 2.5; draw(); lastTap = 0; } else lastTap = Date.now(); }
-      else { gap = 0; lastTap = 0; }
+      e.preventDefault(); points.set(e.pointerId, e); pane.setPointerCapture(e.pointerId);
+      down = points.size === 1 ? e : null;
     });
     pane.addEventListener('pointermove', e => {
       const was = points.get(e.pointerId); if(!was) return;
-      points.set(e.pointerId, e);
       if(points.size === 2){
-        const [a, b] = [...points.values()], now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if(gap) z *= now / gap;
-        gap = now;
-      } else { x += e.clientX - was.clientX; y += e.clientY - was.clientY; }
-      draw();
+        const before = two(); points.set(e.pointerId, e); const now = two();
+        x += now.c[0] - before.c[0]; y += now.c[1] - before.c[1];
+        zoomAt(before.d ? z * now.d / before.d : z, now.c[0], now.c[1]);
+      } else {
+        points.set(e.pointerId, e);
+        x += e.clientX - was.clientX; y += e.clientY - was.clientY; draw();
+      }
     });
-    ['pointerup','pointercancel'].forEach(n => pane.addEventListener(n, e => { points.delete(e.pointerId); gap = 0; }));
-    return by => { z *= by; draw(); };
+    ['pointerup','pointercancel'].forEach(n => pane.addEventListener(n, e => {
+      points.delete(e.pointerId);
+      const still = n === 'pointerup' && down && down.pointerId === e.pointerId && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 10;
+      down = null;
+      if(!still){ tap = null; return; }
+      if(tap && e.timeStamp - tap.timeStamp < 320 && Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) < 40){
+        zoomAt(z > 1 ? 1 : 2.5, ...at(e.clientX, e.clientY), true); tap = null;
+      } else tap = e;
+    }));
+    pane.addEventListener('wheel', e => { e.preventDefault(); zoomAt(z * Math.exp(-e.deltaY / 400), ...at(e.clientX, e.clientY)); }, {passive:false});
+    pic.addEventListener('load', () => draw());
+    return by => zoomAt(z * by, 0, 0, true);
   }
   function aiOpenPicture(img){
     const ref = img.closest('.ai-pics a'); // an example picture, not one the AI made
     const v = document.createElement('div');
     v.setAttribute('role','dialog');
-    v.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));';
+    v.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));';
     const btn = 'flex:1;min-height:46px;border:1px solid #555;border-radius:12px;background:#1b1916;color:#fff;font:700 14px inherit;';
-    v.innerHTML = '<div data-pane style="height:56vh;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center"><img alt="" draggable="false" style="max-width:100%;max-height:100%;object-fit:contain"></div>'
+    v.innerHTML = '<div data-pane style="flex:1;min-height:0;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center"><img alt="" draggable="false" style="max-width:100%;max-height:100%;object-fit:contain"></div>'
       + '<div style="display:flex;gap:8px"><button data-a="out" aria-label="Zoom out" style="'+btn+'">−</button><button data-a="in" aria-label="Zoom in" style="'+btn+'">+</button></div>'
       + (ref ? '<a data-more target="_blank" rel="noopener noreferrer" style="color:#fff;text-align:center">View more on Wikipedia</a>' : '')
       + '<div data-edit style="display:none;gap:8px"><input aria-label="What to change" placeholder="What should change?" style="flex:1;min-width:0;border-radius:12px;border:1px solid #555;background:#111;color:#fff;padding:12px;font-size:16px"><button data-a="apply" style="'+btn+'flex:none;padding:0 16px">Apply</button></div>'
-      + '<div style="display:flex;gap:8px">' + (ref ? [] : ['edit:Edit']).concat('save:Save','share:Share','delete:Delete','close:Close').map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
-    v.querySelector('img').src = img.src;
+      + '<div style="display:flex;gap:8px">' + (ref ? [] : ['edit:Edit', 'animate:Animate']).concat('save:Save','share:Share','delete:Delete','close:Close').map(x => { const [a,l] = x.split(':'); return '<button data-a="'+a+'" style="'+btn+'">'+l+'</button>'; }).join('') + '</div>';
+    const shown = v.querySelector('img');
+    shown.src = img.src;
+    if(img.dataset.full){ const big = new Image(); big.crossOrigin = 'anonymous'; big.onload = () => { shown.src = big.src; }; big.src = img.dataset.full; }
     if(ref) v.querySelector('[data-more]').href = ref.href;
     const zoom = aiZoom(v);
     const box = v.querySelector('[data-edit]'), input = box.querySelector('input');
@@ -9392,7 +9481,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       if(a === 'close') v.remove();
       else if(a === 'in') zoom(1.5);
       else if(a === 'out') zoom(1 / 1.5);
-      else if(a === 'save') aiSavePicture(img, b);
+      else if(a === 'save') aiSavePicture(shown, b);
+      else if(a === 'animate'){ v.remove(); aiAnimate(img.src); }
       else if(a === 'edit'){ box.style.display = 'flex'; input.focus(); }
       else if(a === 'apply'){
         const change = input.value.trim(); if(!change || aiChatBusy) return;
@@ -9472,8 +9562,11 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         aiChatHistory.push(gm);
         aiMarkPicture(img, gm, prompt.slice(0,200));
         aiHistorySave();
+        if(window.aiAnimNext){ window.aiAnimNext = false; aiAnimate(img.src); }
       } else if(data.error === 'daily_limit'){
         fail('You’ve used all 20 pictures for today, so I can’t make another one yet. You can make 20 more from 1:00 AM Nigeria time. I’m still happy to chat in the meantime. 🙂');
+      } else if(data.error === 'credits_used'){
+        fail('Today’s free picture-making is used up for everyone. It comes back at 1:00 AM Nigeria time. I can still animate a picture you already have, or one you attach: just say “animate it”.');
       } else if(res.status === 401){
         fail('I can make that once you log in with your email again.');
       } else if(res.status === 429){
@@ -9503,6 +9596,16 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     if(!text) return;
 
     const userText = text;
+    // "animate it" or "make a video" uses the last picture; "animate a lion" draws the picture first.
+    const anim = !aiEditing && text.match(/^(?:(?:please|pls|abeg|hey|geelko|can you|could you)[\s,]+)*(?:animate|(?:make|create|generate)(?: me)? (?:an? )?(?:animation|video))\b[\s:]*(?:of\s+)?(.*?)[\s.?!]*$/i);
+    let animAfter = false;
+    if(anim){
+      const what = anim[1].replace(/\b(please|pls|for me|it|this|that|the|my|last|picture|image|photo)\b/gi, '').trim();
+      const src = sendImg ? sendImg.url : aiLastPicture();
+      if(!what && src){ input.value = ''; aiDraftSaveText(); aiChatAppendBubble('user', userText); if(sendImg) aiClearAttach(); aiAnimate(src); return; }
+      if(what){ text = 'Draw ' + anim[1]; animAfter = true; }
+    }
+    window.aiAnimNext = animAfter;
     if(aiEditing){
       // Replace the old message: it and everything after it make way for the new one.
       const old = aiEditing; aiEditStop(false);
@@ -9536,11 +9639,11 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     $('#aiVoiceBtn').disabled = true;
     const ab=$('#aiAttachBtn'); if(ab) ab.disabled = true;
     const typingBubble = aiSetThinking(true, sendImg ? (sendImg.video ? 'Watching your video…' : 'Looking at your picture…')
-      : aiIsImageRequest(userText) ? 'Creating your picture…'
+      : (animAfter || aiIsImageRequest(userText)) ? 'Creating your picture…'
       : null);
 
     try{
-      if(!sendImg && (aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(userText, typingBubble); return; }
+      if(!sendImg && (animAfter || aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(animAfter ? text : userText, typingBubble); return; }
       const pushSub = await getAiPushSub();
       let payload = JSON.stringify({ canSearch: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
       let res = null;

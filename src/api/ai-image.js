@@ -88,6 +88,8 @@ export async function onRequest({ request, env }) {
   } catch (e) {
     console.log('picture failed:', e && e.message);
     await count('/refund'); // a failed picture does not count
+    // Cloudflare's free daily allowance (shared by everyone) has run out.
+    if (/4006|daily free allocation|neurons/i.test(String(e && e.message))) return json(429, { error: 'credits_used' });
     return json(502, { error: 'ai_upstream_error' });
   }
 }
