@@ -2919,10 +2919,13 @@ html body #screen-auth#screen-auth{justify-content:center;} html body #screen-au
     <div id="aiChatMessages" class="ai-chat-messages"></div>
     <div id="aiVoiceNote" class="ai-voice-note">Listening… tap the microphone again when you're finished.</div>
     <div id="aiAttachPrev" class="ai-attach-prev" hidden><img alt="Picture to send"><button type="button" id="aiAttachRemove" aria-label="Remove picture">×</button></div>
+    <div id="aiFileChip" hidden><span></span><button type="button" aria-label="Remove file">×</button></div>
+    <input type="file" id="aiFileInput" style="display:none">
     <div id="aiProjectChip" hidden><span></span><button type="button" aria-label="Leave project">×</button></div>
     <div id="aiPlusMenu" hidden>
       <button type="button" id="aiPlusVideo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3"/></svg><span>Record a video</span></button>
       <button type="button" id="aiPlusCamera"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span></button>
+      <button type="button" id="aiPlusFiles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>Upload files</span></button>
       <button type="button" id="aiPlusProject"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6"/></svg><span>Add a project</span></button>
     </div>
     <input type="file" id="aiCamInput" accept="image/*" capture="environment" style="display:none">
@@ -3274,7 +3277,7 @@ html body #screen-auth#screen-auth{justify-content:center;} html body #screen-au
       <h3 id="aiHistoryTitle">AI Chat History</h3>
       <button id="aiHistoryClose" class="ai-history-close" type="button" aria-label="Close">×</button>
     </div>
-    <p class="ai-history-note">Your chats stay saved until you delete them. Tap one to continue it.</p>
+    <p class="ai-history-note">Your chats stay saved until you delete them. Tap one to continue it, or press and hold for more.</p>
     <div id="aiHistoryList" class="ai-history-list"></div>
     <button id="aiHistoryDeleteAll" class="ai-history-delete" type="button" style="align-self:center;margin-top:12px;">Delete all chats</button>
   </div>
@@ -8466,7 +8469,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     let text = '';
     if(typeof first?.content === 'string') text = first.content;
     else if(Array.isArray(first?.content)) text = first.content.find(x => x?.type === 'text')?.text || '';
-    text = String(text || 'New conversation').replace(/^\[Picture attached\]\s*/,'').replace(/\s+/g,' ').trim();
+    text = String(text || 'New conversation').replace(/^\[(Picture|Video|File) attached[^\]]*\]\s*/,'').replace(/\s+/g,' ').trim();
     return text.length > 60 ? text.slice(0,57) + '…' : text;
   }
 
@@ -8498,11 +8501,39 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       id: aiCurrentChatId,
       createdAt: aiCurrentChatCreatedAt || now,
       updatedAt: now,
-      title: aiHistoryTitle(aiChatHistory),
+      title: (list[index]?.custom && list[index].title) || aiCustomTitle(aiCurrentChatId) || aiHistoryTitle(aiChatHistory),
+      custom: !!(list[index]?.custom || aiCustomTitle(aiCurrentChatId)),
       messages: aiHistoryPlainMessages()
     };
     if(index >= 0) list[index] = item; else list.push(item);
     aiHistoryLocalSave(list);
+  }
+
+  // A name the person typed stays, however long the chat grows.
+  function aiCustomTitle(id){
+    const c = aiHistoryLocalLoad().find(x => x.id === id && x.custom) || aiPastChats.find(x => x.id === id && x.custom);
+    return c ? c.title : '';
+  }
+  async function aiRenameChat(chat, title){
+    Object.assign(chat, {title, custom:true});
+    const past = aiPastChats.find(x => x.id === chat.id); if(past) Object.assign(past, {title, custom:true});
+    const list = aiHistoryLocalLoad(), mine = list.find(x => x.id === chat.id);
+    if(mine) Object.assign(mine, {title, custom:true}); else list.push(Object.assign({}, chat));
+    aiHistoryLocalSave(list);
+    renderAiHistory();
+    if(filtboFirebaseReady && state.method === 'google' && state.uid){
+      try{ await firebase.firestore().collection('users').doc(state.uid).collection('aiChats').doc(chat.id).set({title, custom:true}, {merge:true}); }
+      catch(e){ console.warn('AI chat rename failed:', e); }
+    }
+  }
+  function aiHistoryMenu(chat){
+    const G = window.GeelkoTools;
+    G.sheet(chat.title || 'Conversation', [
+      {label:'Open', run:() => aiHistoryLoadChat(chat)},
+      {label:'Edit name', run:() => G.ask('Edit name', chat.title || '', t => aiRenameChat(chat, t))},
+      {label:'Share', run:() => aiShareText((chat.title || 'Geelko AI chat') + '\n\n' + (chat.messages || []).map(m => (m.role === 'user' ? 'Me: ' : 'Geelko: ') + aiMsgText(m).replace(/\n\s*IMAGES:.*$/i, '')).join('\n\n'))},
+      {label:'Delete', danger:true, confirm:'Tap again to delete this chat', run:async () => { await deleteAiHistoryChat(chat.id); renderAiHistory(); }}
+    ]);
   }
 
   async function aiHistoryEnsureChat(){
@@ -8522,7 +8553,8 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       const ref = db.collection('users').doc(state.uid).collection('aiChats').doc(aiCurrentChatId);
       const createdAt = aiCurrentChatCreatedAt || Date.now();
       await ref.set({
-        title: aiHistoryTitle(aiChatHistory),
+        title: aiCustomTitle(aiCurrentChatId) || aiHistoryTitle(aiChatHistory),
+        ...(aiCustomTitle(aiCurrentChatId) ? {custom:true} : {}),
         messages: aiHistoryPlainMessages(),
         createdAt: firebase.firestore.Timestamp.fromMillis(createdAt),
         updatedAt: firebase.firestore.Timestamp.fromMillis(Date.now()),
@@ -8568,7 +8600,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
           if(!messages.some(m => m && m.role === 'user')) return;
           const mine = byId.get(doc.id);
           if(mine && Number(mine.updatedAt || 0) >= updated) return;
-          byId.set(doc.id, {id:doc.id, title:d.title || 'Bible conversation', createdAt:created || updated || Date.now(), updatedAt:updated || Date.now(), messages});
+          byId.set(doc.id, {id:doc.id, custom:!!d.custom, title:d.title || 'Bible conversation', createdAt:created || updated || Date.now(), updatedAt:updated || Date.now(), messages});
         });
       }catch(e){ console.warn('AI chat history cloud load failed:', e); }
     }
@@ -8630,6 +8662,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         renderAiHistory();
       });
       row.append(main, del);
+      window.GeelkoTools?.hold(row, () => aiHistoryMenu(chat));
       list.appendChild(row);
     });
   }
@@ -8685,7 +8718,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   let aiVoiceListening = false;
 
   function aiMd(src){
-    const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const inline = t => esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
       .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g,'$1<em>$2</em>')
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
@@ -8992,6 +9025,31 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     im.onerror = () => { URL.revokeObjectURL(u); aiChatAppendBubble('error','I couldn\u2019t open that picture. Please try another one.'); };
     im.src = u;
   }
+  // ----- Geelko AI: uploaded file (kept for follow-up questions in the same chat) -----
+  let aiFile = null; // {name, mime, data} or {name, text}; chatId is set once it has been sent
+  window.filtboGeelkoUser = () => aiOwner();
+  window.filtboGeelkoLogin = () => requireLogin('Log in to use plugins.', () => window.GeelkoTools?.plugins());
+  function aiFileChip(){
+    const c = $('#aiFileChip'); if(!c) return;
+    const on = aiFile && (!aiFile.chatId || aiFile.chatId === aiCurrentChatId);
+    c.hidden = !on; if(on) c.querySelector('span').textContent = 'File: ' + aiFile.name;
+  }
+  $('#aiFileChip button')?.addEventListener('click', () => { aiFile = null; aiFileChip(); });
+  if($('#aiChatMessages')) new MutationObserver(aiFileChip).observe($('#aiChatMessages'), {childList:true});
+  $('#aiFileInput')?.addEventListener('change', async ev => {
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+    if(!f || !window.GeelkoTools) return;
+    if(/^image\//.test(f.type) && !/svg/.test(f.type)){ aiTakeImage(f); return; }
+    if(/^video\//.test(f.type)){
+      const v = $('#aiVidInput'), dt = new DataTransfer(); dt.items.add(f); v.files = dt.files; v.dispatchEvent(new Event('change')); return;
+    }
+    try{
+      aiFile = await window.GeelkoTools.readFile(f); aiFileChip();
+      if(aiFile.cut) aiNote('That file is long, so I will read the first part.');
+      $('#aiChatInput')?.focus();
+    }catch(e){ aiChatAppendBubble('error', e.message); }
+  });
+
   ['#aiImgInput','#aiCamInput'].forEach(id => $(id)?.addEventListener('change', ev => {
     aiTakeImage(ev.target.files && ev.target.files[0]); ev.target.value = '';
   }));
@@ -9709,12 +9767,16 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     const input = $('#aiChatInput');
     let text = input.value.trim();
     const sendImg = aiPendingImg;
+    const file = aiFile && (!aiFile.chatId || aiFile.chatId === aiCurrentChatId) ? aiFile : null;
+    const newFile = !!(file && !file.chatId);
     if(!text && sendImg) text = 'Please look at this picture and tell me what you see.';
+    if(!text && newFile) text = 'Please open this file and tell me about it.';
     if(!text) return;
+    const gitOn = !!window.GeelkoTools?.active();
 
     const userText = text;
     // "animate it" or "make a video" uses the last picture; "animate a lion" draws the picture first.
-    const anim = !aiEditing && text.match(/^(?:(?:please|pls|abeg|hey|geelko|can you|could you)[\s,]+)*(?:animate|(?:make|create|generate)(?: me)? (?:an? )?(?:animation|video))\b[\s:]*(?:of\s+)?(.*?)[\s.?!]*$/i);
+    const anim = !aiEditing && !file && text.match(/^(?:(?:please|pls|abeg|hey|geelko|can you|could you)[\s,]+)*(?:animate|(?:make|create|generate)(?: me)? (?:an? )?(?:animation|video))\b[\s:]*(?:of\s+)?(.*?)[\s.?!]*$/i);
     let animAfter = false;
     if(anim){
       const what = anim[1].replace(/\b(please|pls|for me|it|this|that|the|my|last|picture|image|photo)\b/gi, '').trim();
@@ -9744,10 +9806,15 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       aiReadCtx = null;
     }
     if(sendImg) message.img = sendImg.thumb;
+    if(newFile){
+      message.content = '[File attached: ' + file.name + '] ' + message.content;
+      ub.insertBefore(Object.assign(document.createElement('div'), {className:'gk-file', textContent:file.name}), ub.firstChild);
+    }
     if(aiRedoContent){ message.content = aiRedoContent; aiRedoContent = null; }
     aiChatHistory.push(message);
     ub._msg = message;
     aiHistoryEnsureChat();
+    if(file){ file.chatId = aiCurrentChatId; aiFileChip(); }
     aiHistorySave();
 
     aiChatBusy = true;
@@ -9756,20 +9823,22 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     $('#aiVoiceBtn').disabled = true;
     const ab=$('#aiAttachBtn'); if(ab) ab.disabled = true;
     const typingBubble = aiSetThinking(true, sendImg ? (sendImg.video ? 'Watching your video…' : 'Looking at your picture…')
-      : (animAfter || aiIsImageRequest(userText)) ? 'Creating your picture…'
+      : newFile ? 'Opening ' + file.name + '…'
+      : (!file && !gitOn && (animAfter || aiIsImageRequest(userText))) ? 'Creating your picture…'
       : null);
 
     try{
-      if(!sendImg && (animAfter || aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(animAfter ? text : userText, typingBubble); return; }
+      if(!sendImg && !file && !gitOn && (animAfter || aiEditSource || aiIsImageRequest(userText))){ await aiMakeImage(animAfter ? text : userText, typingBubble); return; }
       const pushSub = await getAiPushSub();
-      let payload = JSON.stringify({ canSearch: true, stream: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined });
+      let payload = JSON.stringify({ canSearch: true, stream: true, messages: window.filtboAiWithProject(aiChatHistory.slice(-40).map(m => ({role:m.role, content:m.content}))), now: aiNowText(), memory: aiMemoryText(), online: navigator.onLine, pushSub, prefs: aiPrefsForServer(), image: sendImg ? {mime:sendImg.mime, data:sendImg.data} : undefined, file: file ? {name:file.name, mime:file.mime, data:file.data, text:file.text} : undefined, github: gitOn ? {repo:window.GeelkoTools.active().repo, log:[]} : undefined });
+      const waitMs = (file || gitOn) ? 90000 : 35000;
       let res = null;
       let data = null;
       let lastError = null;
 
       // One extra request to the server, used for the search steps.
       const ask = async extra => {
-        const r = await fetch('/api/ai-chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(35000) : undefined});
+        const r = await fetch('/api/ai-chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(waitMs) : undefined});
         return [r, await aiReadReply(r).catch(() => ({}))];
       };
 
@@ -9778,7 +9847,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       for(let attempt = 0; attempt < 2; attempt++){
         try{
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 35000);
+          const timer = setTimeout(() => controller.abort(), waitMs);
           res = await fetch('/api/ai-chat', {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
@@ -9813,6 +9882,12 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         const found = got.found || [];
         aiSetThinking(true, found.length ? 'Reading ' + found.length + (found.length === 1 ? ' source' : ' sources') + ' and writing your answer…' : 'Nothing found, writing what I know…');
         [res, data] = await ask({found, canSearch:false});
+        lastError = null;
+      }
+
+      // Geelko works on the GitHub project: look, read, then propose a change.
+      if(res?.ok && data?.github && window.GeelkoTools){
+        [res, data] = await window.GeelkoTools.agent(res, data, github => ask({github, canSearch:false}), label => aiSetThinking(true, label));
         lastError = null;
       }
 
@@ -9868,7 +9943,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   // ----- Geelko AI: press and hold your message to edit, share or delete it -----
   let aiEditing = null; // {el, msg}
   const AI_BIBLE_PREFIX = /^\[The user is reading the Bible\.[\s\S]*?"\] /;
-  const aiMsgText = m => String(m.content || '').replace(AI_BIBLE_PREFIX, '').replace(/^\[(Picture|Video) attached[^\]]*\]\s*/, '');
+  const aiMsgText = m => String(m.content || '').replace(AI_BIBLE_PREFIX, '').replace(/^\[(Picture|Video|File) attached[^\]]*\]\s*/, '');
   const aiHasPicture = (el, m) => !!(m.img || el.querySelector('img') || /^\[(Picture|Video) attached/.test(m.content));
   function aiEditStop(clear){
     if(!aiEditing) return;
@@ -11550,6 +11625,41 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
+<style id="filtbo-geelko-tools">
+  .gk-veil{--ai-surface:#fff; --ai-text:#17140f; --ai-muted:#6d675d; --ai-line:#e6e2d9; --ai-accent:#00358a; position:fixed; inset:0; z-index:100001; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.5);}
+  html[data-filtbo-theme="dark"] .gk-veil{--ai-surface:#171614; --ai-text:#f4f1ea; --ai-muted:#a8a196; --ai-line:#2c2a26; --ai-accent:#297bff;}
+  .gk-sheet{position:relative; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; box-sizing:border-box; padding:8px 16px calc(16px + env(safe-area-inset-bottom)); border-radius:22px 22px 0 0; background:var(--ai-surface); color:var(--ai-text); border-top:1px solid var(--ai-line); font:500 14px/1.5 'Manrope',sans-serif;}
+  .gk-grip{width:38px; height:4px; margin:4px auto 10px; border-radius:4px; background:var(--ai-line);}
+  .gk-sheet h3{margin:0 40px 10px 0; font:600 19px/1.3 'Fraunces',serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .gk-x{position:absolute; top:14px; right:10px; width:36px; height:36px; border:0; background:transparent; color:var(--ai-muted); font-size:24px;}
+  .gk-row{display:block; width:100%; min-height:50px; padding:0 4px; border:0; background:transparent; color:var(--ai-text); font:700 15px 'Manrope',sans-serif; text-align:left;}
+  .gk-row.danger{color:#d7262f;}
+  .gk-main, .gk-ghost{display:flex; align-items:center; justify-content:center; min-height:44px; padding:0 16px; box-sizing:border-box; border-radius:14px; font:800 14px 'Manrope',sans-serif; text-decoration:none; cursor:pointer;}
+  .gk-main{border:0; background:var(--ai-accent); color:#fff !important;}
+  .gk-ghost{border:1px solid var(--ai-line); background:transparent; color:var(--ai-text) !important;}
+  .gk-main:disabled{opacity:.6;}
+  .gk-sheet > .gk-main, .gk-sheet > .gk-ghost{width:100%; margin-top:8px;}
+  .gk-input{display:block; width:100%; box-sizing:border-box; margin-top:8px; padding:12px 14px; border-radius:14px; border:1px solid var(--ai-line); background:transparent; color:var(--ai-text); font:500 16px 'Manrope',sans-serif;}
+  .gk-note{color:var(--ai-muted); font-size:12.5px;}
+  .gk-plugin{display:flex; align-items:center; gap:12px; margin-bottom:8px; padding:12px; border:1px solid var(--ai-line); border-radius:15px;}
+  .gk-plugin > div{flex:1; min-width:0;} .gk-plugin strong, .gk-plugin small{display:block; overflow-wrap:anywhere;} .gk-plugin small{color:var(--ai-muted);}
+  .gk-held{opacity:.6; transform:scale(.98); transition:.3s;}
+  .ai-history-item{-webkit-user-select:none; user-select:none; -webkit-touch-callout:none;}
+  .gk-hub{display:flex; flex-direction:column; align-items:center; gap:4px; margin:0 auto 10px; border:0; background:transparent; color:var(--ai-accent,#00358a); font:800 12px 'Manrope',sans-serif; cursor:pointer;}
+  .gk-hub img{width:66px; height:66px; object-fit:contain;}
+  html #screen-ai-chat #gkGhChip, html #screen-ai-chat #aiFileChip{flex:none; align-self:flex-start; display:flex; align-items:center; gap:8px; max-width:calc(100% - 24px); margin:0 12px 4px; padding:4px 6px 4px 12px; border-radius:999px; background:var(--ai-tint); color:var(--ai-accent); font:700 12px 'Manrope',sans-serif;}
+  html #screen-ai-chat #gkGhChip[hidden], html #screen-ai-chat #aiFileChip[hidden]{display:none;}
+  #gkGhChip span, #aiFileChip span{overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+  #gkGhChip button, #aiFileChip button{flex:none; width:24px; height:24px; border:0; background:transparent; color:inherit; font-size:16px;}
+  .gk-file{margin-bottom:6px; font-weight:800; overflow-wrap:anywhere;} .gk-file::before{content:"📄 ";}
+  .gk-card{flex:none; box-sizing:border-box; width:100%; padding:14px; border:1px solid var(--ai-line); border-radius:16px; background:var(--ai-surface); color:var(--ai-text); font:500 13px 'Manrope',sans-serif;}
+  .gk-card strong, .gk-card small{display:block; overflow-wrap:anywhere;} .gk-card small{color:var(--ai-muted); margin-bottom:8px;}
+  .gk-card summary{padding:6px 0; font-weight:800; overflow-wrap:anywhere;}
+  .gk-card pre{max-height:260px; overflow:auto; margin:0 0 8px; padding:8px; border-radius:10px; border:1px solid var(--ai-line); font:12px/1.5 ui-monospace,monospace; -webkit-user-select:text; user-select:text;}
+  .gk-card pre span{display:block; width:max-content; min-width:100%;} .gk-del{background:rgba(215,38,47,.16);} .gk-add{background:rgba(30,160,80,.18);}
+  .gk-bar{display:flex; gap:8px;} .gk-bar .gk-main{flex:1;} .gk-card > a.gk-main{margin-top:8px;}
+</style>
+<script src="/geelko-tools.js"></script>
 <script id="filtbo-ai-plus">
 /* Plus menu: record a video, camera, and simple projects (saved on this device). */
 (function(){
@@ -11590,6 +11700,7 @@ if ('serviceWorker' in navigator) {
   $('aiPlusVideo').addEventListener('click',function(){ openMenu(false); $('aiVidInput').click(); });
   $('aiPlusCamera').addEventListener('click',function(){ openMenu(false); $('aiCamInput').click(); });
   $('aiPlusProject').addEventListener('click',function(){ openMenu(false); render(); openModal(true); });
+  $('aiPlusFiles').addEventListener('click',function(){ openMenu(false); $('aiFileInput').click(); });
   $('aiProjectClose').addEventListener('click',function(){ openModal(false); });
   modal.addEventListener('click',function(e){ if(e.target===modal) openModal(false); });
   chip.querySelector('button').addEventListener('click',function(){ data.on=''; save(data); render(); });

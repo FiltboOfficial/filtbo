@@ -32,14 +32,14 @@ export async function onRequest(context) {
   // Only the chat screen sends canSearch.
   if (body.canSearch === undefined || body.lookup) return chat(context);
   // Search steps belong to a message that is already counted.
-  const time = body.found ? null : chatTime(request);
+  const time = (body.found || body.github?.log?.length) ? null : chatTime(request);
   if (time?.locked) return json(429, { error: 'limit_reached' });
 
   let res;
   if (time?.over) res = json(200, { reply: LAST_MESSAGE });
   else {
     const last = body.messages?.[body.messages.length - 1];
-    if (typeof last?.content === 'string') last.content = last.content.slice(0, 3400) + (Math.random() < PICTURE_SHARE ? PICTURE_TURN : PICTURE_NOTE);
+    if (typeof last?.content === 'string') last.content = last.content.slice(0, 3400) + (!body.file && !body.github && Math.random() < PICTURE_SHARE ? PICTURE_TURN : PICTURE_NOTE);
     res = await chat({ ...context, request: new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(body) }) });
   }
   if (!res.ok || !time) return res;
