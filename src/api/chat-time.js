@@ -10,12 +10,21 @@ const NO_LIMIT = ['gospelanimationlcc@gmail.com', 'joshwinnerbtc@gmail.com', 'jo
 const USE_MS = 30 * 60000, REST_MS = 3 * 3600000, MAX_GAP_MS = 5 * 60000;
 const LAST_MESSAGE = "We've had a good long chat, so this is my last message for now. I'll be ready again in 3 hours. See you then, and God bless you. 🙏";
 const PICTURE_NOTE = '\n\n(App note: do not add an IMAGES line to this reply. The only exception is when the person asks to see, show or send a picture or photo.)';
-// About 40 in every 100 questions or requests to explain get a picture. Other messages get none.
-const PICTURE_SHARE = 0.4;
+// About 57 in every 100 questions or requests to explain get a picture. Other messages get none.
+const PICTURE_SHARE = 0.57;
 const PICTURE_TURN = '\n\n(App note: add a picture only if the person is asking about something or asking you to explain something. Then end with one IMAGES line naming one thing that truly matches the subject, using its exact Wikipedia title. No IMAGES line for greetings, casual chat or other messages, unless the person asks to see, show or send a picture or photo. Also leave it out for sad, serious, medical, money-trouble or adult topics, private people, writing tasks, DRAW or SEARCH replies, or if nothing matches.)';
 
+// Added to every note: new pictures are made at once, without questions.
+const DRAW_NOW = ' If they want a new picture made and attached none, do not ask questions first: choose any missing details yourself and give the DRAW line at once.';
 // A clear request for a new picture goes straight to drawing, without waiting for the chat model first.
-const PICTURE_ASK = /^\s*(?:(?:please|pls|kindly|can you|could you)\s+)*(?:generate|create|draw|make|design)\s+(?:me\s+)?(?:an?\s+)?(?:picture|image|photo|drawing|wallpaper)\s+(?:of|showing)\s+(?!(?:it|this|that|these|those|them|him|her|me|my)\b)\S.{1,500}$/i;
+const ASK_START = String.raw`^\s*(?:(?:hi|hey|hello|geelko|please|pls|plz|abeg|kindly|can you|could you|will you)[\s,]+)*`;
+const PICTURE_ASK = [
+  // "generate a picture of...", "pls make me a beautiful wallpaper showing..."
+  new RegExp(ASK_START + String.raw`(?:generate|create|draw|make|design|paint)\s+(?:me\s+)?(?:(?:an?|one)\s+)?(?:(?!of\b|a\b|an\b|the\b)[a-z0-9-]+\s+){0,3}?(?:picture|image|pic|photo|drawing|painting|wallpaper|illustration)\s*(?:of\b|showing\b|with\b|:)\s*(?!(?:it|this|that|these|those|them|him|her|me|my)\b)\S.{1,500}$`, 'i'),
+  // "draw a lion" (but not "draw a conclusion" or "draw a table")
+  new RegExp(ASK_START + String.raw`(?:draw|paint)\s+(?:me\s+)?(?:an?)\s+(?!.*\b(?:conclusion|comparison|table|chart|graph|diagram|plan|parallel|distinction|lesson|line between)\b)\S.{1,500}$`, 'i')
+];
+export const isPictureAsk = (text) => PICTURE_ASK.some((r) => r.test(text || ''));
 
 function chatTime(request) {
   const now = Date.now();
@@ -51,12 +60,12 @@ export async function onRequest(context) {
   if (time?.over) res = json(200, { reply: LAST_MESSAGE });
   else {
     const last = body.messages?.[body.messages.length - 1];
-    if (!body.image && !body.file && !body.found && !body.github?.log?.length && last?.role === 'user' && PICTURE_ASK.test(last.content || '')) {
+    if (!body.image && !body.file && !body.found && !body.github?.log?.length && last?.role === 'user' && isPictureAsk(last.content)) {
       const quick = json(200, { reply: 'DRAW: ' + last.content.trim() });
       if (time) quick.headers.append('Set-Cookie', time.cookie);
       return quick;
     }
-    if (typeof last?.content === 'string') last.content = last.content.slice(0, 3400) + (!body.file && !body.github && Math.random() < PICTURE_SHARE ? PICTURE_TURN : PICTURE_NOTE);
+    if (typeof last?.content === 'string') last.content = last.content.slice(0, 3400) + (!body.file && !body.github && Math.random() < PICTURE_SHARE ? PICTURE_TURN : PICTURE_NOTE) + (body.file || body.github ? '' : DRAW_NOW);
     res = await chat({ ...context, request: new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(body) }) });
   }
   if (!res.ok || !time) return res;
