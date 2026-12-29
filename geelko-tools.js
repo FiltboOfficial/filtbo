@@ -69,10 +69,29 @@
   }
 
   /* ---------- GitHub plugin ---------- */
+  // Only these accounts see Plugins. They must be signed in with Google; typing the email is not enough.
+  // The server keeps the same list in src/api/geelko.js.
+  const PLUGIN_EMAILS = ['joshwinnerbtc@gmail.com', 'joshuaorah5@gmail.com', 'gospelanimationlcc@gmail.com'];
+  const allowed = () => {
+    let u = null; try { u = window.firebase.auth().currentUser; } catch (e) {}
+    const email = String(u?.email || '').toLowerCase();
+    return !!u && u.emailVerified && email === user() && PLUGIN_EMAILS.includes(email);
+  };
+  const SVG = {
+    github: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z',
+    repo: 'M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75c.41 0 .75.34.75.75v12.5c0 .41-.34.75-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.7.75.75 0 1 1-1.07 1.05A2.5 2.5 0 0 1 2 11.5zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.31-.14.65-.21 1-.21h8z',
+    web: 'M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zM1.6 7a6.5 6.5 0 0 1 4-5C4.9 3.3 4.5 5.1 4.5 7zm0 2h2.9c0 1.9.4 3.7 1.1 5a6.5 6.5 0 0 1-4-5zM6 9h4c-.1 2.9-1.2 5-2 5s-1.9-2.1-2-5zm0-2c.1-2.9 1.2-5 2-5s1.9 2.1 2 5zm4.4 7c.7-1.3 1.1-3.1 1.1-5h2.9a6.5 6.5 0 0 1-4 5zm1.1-7c0-1.9-.4-3.7-1.1-5a6.5 6.5 0 0 1 4 5z',
+    lock: 'M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-8.5C2.78 15 2 14.22 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4zm6.5 2V4a2.5 2.5 0 0 0-5 0v2z'
+  };
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'gk-icon'); s.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', SVG[name]); s.appendChild(p); return s;
+  }
   const key = () => 'filtboGeelkoGithub:' + user();
   const load = () => { try { return JSON.parse(localStorage.getItem(key())) || null; } catch (e) { return null; } };
   const save = v => { try { v ? localStorage.setItem(key(), JSON.stringify(v)) : localStorage.removeItem(key()); } catch (e) {} paintChip(); };
-  const active = () => { const g = user() && load(); return g && g.on && g.repo ? g : null; };
+  const active = () => { const g = allowed() && load(); return g && g.on && g.repo ? g : null; };
 
   async function gh(path, opts = {}, token) {
     const r = await fetch('https://api.github.com' + path, {
@@ -242,24 +261,61 @@
     return s.panel;
   }
 
-  function pluginRow(box, name, about, action, run) {
+  function pluginRow(box, mark, name, about, action, run) {
     const row = el('div', 'gk-plugin'), copy = el('div');
     copy.append(el('strong', '', name), el('small', '', about));
-    row.append(copy, btn('gk-ghost', action, run)); box.appendChild(row);
+    row.append(icon(mark), copy, btn('gk-ghost', action, run)); box.appendChild(row);
   }
 
   function plugins() {
-    if (!user()) { window.filtboGeelkoLogin?.(); return; }
+    if (!allowed()) return;
     const p = overlay('Plugins'), g = load(), web = document.getElementById('aiPref_web');
-    pluginRow(p, 'GitHub', g ? (g.repo + (g.on ? ' · on' : ' · off')) : 'Let Geelko read and update your code', g ? 'Manage' : 'Add', github);
-    if (web) pluginRow(p, 'Live web search', web.checked ? 'On' : 'Off', web.checked ? 'Turn off' : 'Turn on', () => { web.checked = !web.checked; web.dispatchEvent(new Event('change')); plugins(); });
+    pluginRow(p, 'github', 'GitHub', !g ? 'Let Geelko read and update your code' : g.repo ? g.repo + (g.on ? ' · on' : ' · off') : 'Choose a repository', g ? 'Manage' : 'Add', github);
+    if (web) pluginRow(p, 'web', 'Live web search', web.checked ? 'On' : 'Off', web.checked ? 'Turn off' : 'Turn on', () => { web.checked = !web.checked; web.dispatchEvent(new Event('change')); plugins(); });
+  }
+
+  async function myRepos(token) {
+    const all = [];
+    for (let page = 1; page <= 5; page++) {
+      const list = await gh('/user/repos?per_page=100&sort=pushed&page=' + page, {}, token);
+      all.push(...list);
+      if (list.length < 100) break;
+    }
+    return all.filter(r => r.permissions?.push);
+  }
+
+  // The list of repositories: tap the one Geelko should work on.
+  function chooseRepo() {
+    if (!allowed() || !load()) return;
+    const p = overlay('Choose a repository');
+    const find = el('input', 'gk-input'); find.type = 'search'; find.placeholder = 'Search repositories'; find.setAttribute('aria-label', 'Search repositories');
+    const list = el('div', 'gk-repos'), note = el('p', 'gk-note', 'Loading your repositories…');
+    p.append(find, note, list, btn('gk-row', 'Back', github));
+    let repos = [];
+    const paint = () => {
+      const want = find.value.trim().toLowerCase(), now = load()?.repo;
+      const shown = repos.filter(r => r.full_name.toLowerCase().includes(want));
+      list.textContent = '';
+      shown.forEach(r => {
+        const row = btn('gk-repo', undefined, () => { save(Object.assign(load(), { repo: r.full_name, branch: r.default_branch, on: true })); github(); });
+        const copy = el('span');
+        copy.append(el('strong', '', r.name), el('small', '', r.owner.login + ' · ' + (r.private ? 'Private' : 'Public')));
+        row.append(icon(r.private ? 'lock' : 'repo'), copy);
+        if (r.full_name === now) { row.setAttribute('aria-current', 'true'); row.appendChild(el('b', '', '✓')); }
+        list.appendChild(row);
+      });
+      note.textContent = shown.length ? '' : repos.length ? 'No repository matches that search.' : 'This key has no repositories it can edit.';
+    };
+    find.oninput = paint;
+    myRepos().then(found => { repos = found; paint(); }).catch(e => { note.textContent = e.message; });
   }
 
   function github() {
+    if (!allowed()) return;
     const p = overlay('GitHub'), g = load();
     if (!g) {
       const steps = el('ol');
-      ['Tap “Create a GitHub key”.', 'Choose only the projects Geelko may edit.', 'Set “Contents” and “Pull requests” to Read and write.', 'Copy the key and paste it below.'].forEach(t => steps.appendChild(el('li', '', t)));
+      ['Tap “Create a GitHub key”.', 'Choose the repositories Geelko may edit.', 'Set “Contents” and “Pull requests” to Read and write.', 'Copy the key, paste it below and tap Connect.'].forEach(t => steps.appendChild(el('li', '', t)));
       p.appendChild(steps);
       const a = el('a', 'gk-ghost', 'Create a GitHub key'); a.href = 'https://github.com/settings/personal-access-tokens/new'; a.target = '_blank'; a.rel = 'noopener noreferrer';
       const input = el('input', 'gk-input'); input.type = 'password'; input.placeholder = 'Paste your key'; input.autocomplete = 'off'; input.setAttribute('aria-label', 'GitHub key');
@@ -268,27 +324,17 @@
         const token = input.value.trim(); if (!token) return;
         b.disabled = true; note.textContent = 'Connecting…';
         try {
-          const repos = (await gh('/user/repos?per_page=100&sort=pushed', {}, token)).filter(r => r.permissions?.push);
-          if (!repos.length) throw new Error('This key has no projects it can edit.');
-          save({ token, repo: repos[0].full_name, branch: repos[0].default_branch, on: true });
-          github();
+          if (!(await myRepos(token)).length) throw new Error('This key has no repositories it can edit.');
+          save({ token, repo: '', branch: '', on: false });
+          chooseRepo();
         } catch (e) { b.disabled = false; note.textContent = e.message; }
       }), note, el('p', 'gk-note', 'The key stays on this phone. When Geelko works on code, the parts it reads are sent to Google’s Gemini, so never keep passwords or secret keys in your files.'));
       return;
     }
-    p.appendChild(el('p', '', 'Choose the project Geelko works on.'));
-    const pick = el('select', 'gk-input'); pick.setAttribute('aria-label', 'Project');
-    pick.appendChild(new Option(g.repo, g.repo));
-    const note = el('p', 'gk-note');
-    gh('/user/repos?per_page=100&sort=pushed').then(list => {
-      pick.textContent = '';
-      list.filter(r => r.permissions?.push).forEach(r => { const o = new Option(r.full_name, r.full_name, false, r.full_name === g.repo); o.dataset.branch = r.default_branch; pick.appendChild(o); });
-    }).catch(e => { note.textContent = e.message; });
-    pick.onchange = () => { save(Object.assign(load(), { repo: pick.value, branch: pick.selectedOptions[0].dataset.branch || 'main' })); };
-    p.append(pick,
-      btn('gk-main', g.on ? 'Turn off in chat' : 'Turn on in chat', () => { save(Object.assign(load(), { on: !load().on })); github(); }),
-      btn('gk-row danger', 'Disconnect GitHub', b => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; return; } save(null); plugins(); }),
-      note);
+    if (g.repo) pluginRow(p, 'repo', g.repo, g.on ? 'Connected and on in chat' : 'Connected, off in chat', 'Change', chooseRepo);
+    else p.appendChild(btn('gk-main', 'Choose a repository', chooseRepo));
+    if (g.repo) p.appendChild(btn('gk-main', g.on ? 'Turn off in chat' : 'Turn on in chat', () => { save(Object.assign(load(), { on: !load().on })); github(); }));
+    p.appendChild(btn('gk-row danger', 'Disconnect GitHub', b => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; return; } save(null); plugins(); }));
   }
 
   /* ---------- "GitHub is on" chip above the message box ---------- */
@@ -302,7 +348,7 @@
   if (bar) {
     const chip = el('div'); chip.id = 'gkGhChip'; chip.hidden = true;
     const x = btn('', '×', () => save(Object.assign(load(), { on: false }))); x.setAttribute('aria-label', 'Turn GitHub off');
-    chip.append(el('span'), x); bar.parentNode.insertBefore(chip, bar);
+    chip.append(icon('github'), el('span'), x); bar.parentNode.insertBefore(chip, bar);
     new MutationObserver(paintChip).observe(document.getElementById('screen-ai-chat'), { attributes: true, attributeFilter: ['class'] });
     paintChip();
   }
@@ -313,8 +359,26 @@
     const b = btn('gk-hub', undefined, plugins);
     const img = el('img'); img.alt = ''; img.src = logo.src;
     b.append(img, el('span', '', 'Plugins'));
+    b.hidden = true;
     head.after(b);
   }
+
+  // Shows or hides Plugins whenever the sign-in changes.
+  function refresh() {
+    const b = document.querySelector('.gk-hub'); if (b) b.hidden = !allowed();
+    paintChip();
+  }
+  let watching = false;
+  function watch() {
+    if (watching) return;
+    try { window.firebase.auth().onAuthStateChanged(() => { refresh(); setTimeout(refresh, 1500); }); watching = true; } catch (e) {}
+  }
+  watch();
+  window.addEventListener('filtbo-firebase-ready', watch);
+  ['aiSettingsModal', 'screen-ai-chat'].forEach(id => {
+    const n = document.getElementById(id);
+    if (n) new MutationObserver(() => { watch(); refresh(); }).observe(n, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  });
 
   window.GeelkoTools = { readFile, hold, sheet, ask, active, agent, plugins };
 })();

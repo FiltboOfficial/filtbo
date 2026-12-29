@@ -2,6 +2,7 @@
 // The Gemini key stays here on the server (Cloudflare secret GEMINI_API_KEY).
 import { json } from '../lib/util.js';
 import { sendPush } from '../lib/webpush.js';
+import { userFromRequest } from '../lib/auth.js';
 
 const SYSTEM = "You are Geelko AI, a smart, warm and genuinely helpful AI assistant inside the Filtbo app. You help with anything: writing, ideas, planning, learning, homework, work, business, coding, maths, translation, health and life questions in general terms, and everyday chat. You are also well informed about the Bible and the Christian faith; when asked about Scripture, quote only what you are sure of, always give the reference (book chapter:verse), and never invent verses. " +
   "How you answer: think carefully before replying and get the facts and the maths right. Answer the actual question first in plain, friendly language, then add only the detail that helps. Match the person's level: simple words for beginners, more depth if they sound experienced. Use short paragraphs, bullet points when explaining several points, numbered lists for steps, a short ## heading when a longer answer has sections, **bold** for key words, a table only for comparing things side by side, and examples when they help. Put text the person will copy (a routine, message, letter, caption) inside a ``` block, one item per line. Keep most replies under about 200 words unless the person asks for more. For writing tasks, produce the finished text, not advice about it. " +
@@ -44,6 +45,8 @@ const codeModels = (env) => [...new Set([env.GEMINI_CODE_MODEL, "gemini-3.8-flas
 
 // ----- GitHub plugin -----
 // The app runs these orders on the person's phone with their own key. The key never comes here.
+// Only these accounts may use it. Keep the same list as in geelko-tools.js.
+const PLUGIN_EMAILS = ['joshwinnerbtc@gmail.com', 'joshuaorah5@gmail.com', 'gospelanimationlcc@gmail.com'];
 const githubRules = (repo) => "\n\nGITHUB: The person connected their GitHub project " + repo + ". When they ask about its code or want a change or update, use these orders. An order must be the whole reply, starting on the first line with GITHUB:, with no words before or after.\n" +
   "GITHUB: list | folder (leave the folder empty for the top)\nGITHUB: find | file path | exact words to look for\nGITHUB: read | file path | 100-250\n" +
   "To change code, reply with:\nGITHUB: edit | short title of the change\nFILE: path/to/file\n<<<<<<< OLD\nlines copied exactly from the file\n=======\nthe new lines\n>>>>>>> NEW\n" +
@@ -182,7 +185,8 @@ export async function onRequest(context) {
     else if (typeof f.data === "string" && /^(application\/pdf|audio\/(mp3|wav|mp4|aac|ogg|flac))$/.test(f.mime || "") && f.data.length < 5600000 && /^[A-Za-z0-9+/=]+$/.test(f.data)) parts.push({ text: "Uploaded file: " + name }, { inlineData: { mimeType: f.mime, data: f.data } });
   }
   // GitHub steps already done for this message.
-  const gitRepo = body.github && /^[\w.-]+\/[\w.-]+$/.test(body.github.repo || "") ? body.github.repo : "";
+  const gitUser = body.github ? await userFromRequest(request, env) : null;
+  const gitRepo = gitUser?.verified && PLUGIN_EMAILS.includes(gitUser.email) && /^[\w.-]+\/[\w.-]+$/.test(body.github.repo || "") ? body.github.repo : "";
   if (gitRepo && Array.isArray(body.github.log)) {
     for (const s of body.github.log.slice(-8)) {
       contents.push({ role: "model", parts: [{ text: String(s.call || "").slice(0, 6000) || "GITHUB: list" }] });

@@ -9028,7 +9028,6 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
   // ----- Geelko AI: uploaded file (kept for follow-up questions in the same chat) -----
   let aiFile = null; // {name, mime, data} or {name, text}; chatId is set once it has been sent
   window.filtboGeelkoUser = () => aiOwner();
-  window.filtboGeelkoLogin = () => requireLogin('Log in to use plugins.', () => window.GeelkoTools?.plugins());
   function aiFileChip(){
     const c = $('#aiFileChip'); if(!c) return;
     const on = aiFile && (!aiFile.chatId || aiFile.chatId === aiCurrentChatId);
@@ -11645,6 +11644,13 @@ if ('serviceWorker' in navigator) {
   .gk-input{display:block; width:100%; box-sizing:border-box; margin-top:8px; padding:12px 14px; border-radius:14px; border:1px solid var(--ai-line); background:transparent; color:var(--ai-text); font:500 16px 'Manrope',sans-serif;}
   .gk-note{color:var(--ai-muted); font-size:12.5px;}
   .gk-plugin{display:flex; align-items:center; gap:12px; margin-bottom:8px; padding:12px; border:1px solid var(--ai-line); border-radius:15px;}
+  .gk-icon{flex:none; width:22px; height:22px; fill:currentColor;}
+  .gk-hub[hidden]{display:none;}
+  #gkGhChip .gk-icon{width:14px; height:14px;}
+  .gk-repos{margin-top:4px;}
+  .gk-repo{display:flex; align-items:center; gap:12px; width:100%; min-height:56px; margin-bottom:8px; padding:10px 12px; border:1px solid var(--ai-line); border-radius:15px; background:transparent; color:var(--ai-text); font:500 14px 'Manrope',sans-serif; text-align:left; cursor:pointer;}
+  .gk-repo span{flex:1; min-width:0;} .gk-repo strong, .gk-repo small{display:block; overflow-wrap:anywhere;} .gk-repo small{color:var(--ai-muted);}
+  .gk-repo[aria-current]{border-color:var(--ai-accent);} .gk-repo b{color:var(--ai-accent);}
   .gk-plugin > div{flex:1; min-width:0;} .gk-plugin strong, .gk-plugin small{display:block; overflow-wrap:anywhere;} .gk-plugin small{color:var(--ai-muted);}
   .gk-held{opacity:.6; transform:scale(.98); transition:.3s;}
   .ai-history-item{-webkit-user-select:none; user-select:none; -webkit-touch-callout:none;}
