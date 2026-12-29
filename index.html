@@ -9332,8 +9332,9 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     const p = t.replace(/^((hey|hi|ok|okay|abeg|please|pls|plz|kindly|now|geelko|can you|could you|can u|will you|would you|i want you to|i need you to|help me( to)?)[\s,]+)+/i, '');
     const thing = '(image|picture|pic|photo|illustration|logo|poster|wallpaper|thumbnail|icon|drawing|painting|artwork|flyer|banner|sticker|cartoon|portrait)s?';
     return /^(draw|paint|sketch|illustrate)\s+(?!near\b|nigh\b|closer\b|water\b|(a )?(conclusion|lesson)s?\b)\S/i.test(p)
-      || new RegExp('^(generate|create|make|design|show|give|send|produce|i want|i need|i would like|i\'d like)\\s+(me\\s+)?((an?|the|another|some|one)\\s+)?((?!understand|explain|big\\b)[\\w-]+\\s+){0,3}' + thing + '\\b', 'i').test(p)
-      || new RegExp('^((an?|another)\\s+)?' + thing + '\\s+of\\b', 'i').test(p)
+      || new RegExp('^(generate|create|make|design|produce)\\s+(me\\s+)?((an?|the|another|some|one)\\s+)?((?!understand|explain|big\\b)[\\w-]+\\s+){0,3}' + thing + '\\b', 'i').test(p)
+      // "Show/send me a picture of …" goes to Geelko first: real people and things get real photos, not AI drawings.
+      || new RegExp('^(show|give|send|i want|i need|i would like|i\'d like)\\s+(me\\s+)?((an?|the|another|some|one)\\s+)?((?!understand|explain|big\\b)[\\w-]+\\s+){0,3}(logo|poster|wallpaper|thumbnail|icon|drawing|painting|artwork|flyer|banner|sticker|cartoon)s?\\b', 'i').test(p)
       || /^(generate|imagine)\s+(me\s+)?(an?)\s+(?!list|prayer|sermon|plan|quiz|summary|story|poem|verse|study|reply|message)\S/i.test(p);
   }
 
