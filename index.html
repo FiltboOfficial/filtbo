@@ -9835,10 +9835,13 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
       let res = null;
       let data = null;
       let lastError = null;
+      // The sign-in goes with each message, so the server knows which accounts have no chat limit.
+      const token = await getIdToken();
+      const chatHeaders = token ? {'Content-Type':'application/json', 'Authorization':'Bearer ' + token} : {'Content-Type':'application/json'};
 
       // One extra request to the server, used for the search steps.
       const ask = async extra => {
-        const r = await fetch('/api/ai-chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(waitMs) : undefined});
+        const r = await fetch('/api/ai-chat', {method:'POST', headers: chatHeaders, body: JSON.stringify(Object.assign(JSON.parse(payload), extra)), cache:'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(waitMs) : undefined});
         return [r, await aiReadReply(r).catch(() => ({}))];
       };
 
@@ -9850,7 +9853,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
           const timer = setTimeout(() => controller.abort(), waitMs);
           res = await fetch('/api/ai-chat', {
             method: 'POST',
-            headers: {'Content-Type':'application/json'},
+            headers: chatHeaders,
             body: payload,
             signal: controller.signal,
             cache: 'no-store'

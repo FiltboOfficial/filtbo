@@ -14,6 +14,6 @@ export async function userFromRequest(request, env) {
     const d = await r.json();
     const u = d.users && d.users[0];
     if (!u || !u.email) return null;
-    return { uid: u.localId, email: String(u.email).toLowerCase() };
+    return { uid: u.localId, email: String(u.email).toLowerCase(), verified: u.emailVerified === true };
   } catch (e) { return null; }
 }
