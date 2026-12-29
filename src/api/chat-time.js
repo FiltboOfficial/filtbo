@@ -1,13 +1,15 @@
-//const USE_MS = 30 * 60000, REST_MS = 3 * 3600000, MAX_GAP_MS = 5 * 60000;
-const LAST_MESSAGE = "We've had a good long chat, so this is my last message for now. I'll be ready again in 3 hours. See you then, and God bless you. 🙏"; Geelko AI chat time: 30 minutes of chatting, one last message, then a 3 hour rest.
+// Geelko AI chat time: 30 minutes of chatting, one last message, then a 3 hour rest.
 // Kept quietly in a cookie, so nothing shows in the app until the last message.
 import { onRequest as chat } from './geelko.js';
 import { json } from '../lib/util.js';
 
- const PICTURE_NOTE = '\n\n(App note: do not add an IMAGES line to this reply. The only exception is when the person asks to see, show or send a picture or photo.)';
-// About 40 in every 100 questions or requests to explain get a picture.
+const USE_MS = 30 * 60000, REST_MS = 3 * 3600000, MAX_GAP_MS = 5 * 60000;
+const LAST_MESSAGE = "We've had a good long chat, so this is my last message for now. I'll be ready again in 3 hours. See you then, and God bless you. 🙏";
+const PICTURE_NOTE = '\n\n(App note: do not add an IMAGES line to this reply. The only exception is when the person asks to see, show or send a picture or photo.)';
+// About 40 in every 100 questions or requests to explain get a picture. Other messages get none.
 const PICTURE_SHARE = 0.4;
 const PICTURE_TURN = '\n\n(App note: add a picture only if the person is asking about something or asking you to explain something. Then end with one IMAGES line naming one thing that truly matches the subject, using its exact Wikipedia title. No IMAGES line for greetings, casual chat or other messages, unless the person asks to see, show or send a picture or photo. Also leave it out for sad, serious, medical, money-trouble or adult topics, private people, writing tasks, DRAW or SEARCH replies, or if nothing matches.)';
+
 function chatTime(request) {
   const now = Date.now();
   const m = /(?:^|;\s*)gk_time=(\d+)\.(\d+)\.(\d+)/.exec(request.headers.get('cookie') || '');
