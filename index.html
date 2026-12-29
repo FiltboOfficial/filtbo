@@ -1643,8 +1643,16 @@ html #screen-auth[data-step="start"] .auth-explore{color:rgba(255,255,255,.38);}
   /* Search sources: white writing on blue, never brown. */
   html #screen-ai-chat .ai-msg .ai-src.ai-web a.ai-chip{color:#fff !important; background:#2563eb !important; border-color:#2563eb !important; text-decoration:none;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-msg .ai-src.ai-web .ai-src-label, html[data-filtbo-theme="dark"] #screen-ai-chat .ai-msg.assistant a{color:#fff !important;}
-  #screen-ai-chat .ai-msg.ai-fade{animation:aiFadeIn .8s ease both;}
-  @keyframes aiFadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+  #screen-ai-chat .ai-msg.ai-fade{animation:aiFadeIn 2.5s cubic-bezier(.33,0,.2,1) both;}
+  @keyframes aiFadeIn{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;}}
+  /* New words fade in as they arrive; sources and buttons follow gently. */
+  #screen-ai-chat .gk-in{animation:gkIn 2.4s cubic-bezier(.33,0,.2,1) both;}
+  #screen-ai-chat .ai-msg.ai-fade-rest > :is(.ai-src, .ai-actions, .ai-pics){animation:aiFadeIn 2.5s ease .6s both;}
+  @keyframes gkIn{from{opacity:0;} to{opacity:1;}}
+  /* The space where a picture is being made, in the shape that was asked for. */
+  #screen-ai-chat .gk-making{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; border:1px solid var(--line); border-radius:14px; color:#000; font:700 13px 'Manrope',sans-serif; text-align:center; padding:10px; box-sizing:border-box; background:linear-gradient(110deg,rgba(15,102,242,.08) 30%,rgba(15,102,242,.24) 50%,rgba(15,102,242,.08) 70%) 0 0/220% 100%; animation:aiShine 1.8s linear infinite;}
+  html[data-filtbo-theme="dark"] #screen-ai-chat .gk-making{color:#fff;}
+  #screen-ai-chat .gk-making small{font-weight:600; font-size:11.5px;}
   #screen-ai-chat .ai-msg a{text-decoration:underline; overflow-wrap:anywhere;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-src-label{color:#b8b1a5 !important;}
   html[data-filtbo-theme="dark"] #screen-ai-chat .ai-chip{color:#ff8d84 !important; border-color:#ff8d8466 !important;}
@@ -9031,6 +9039,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     }
     const reader = res.body.getReader(), dec = new TextDecoder(), wrap = $('#aiChatMessages');
     let buf = '', text = '', final = null, live = null;
+    const stamps = [];
     try{
       for(;;){
         let timer;
@@ -9047,14 +9056,39 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
           if(!live){ aiSetThinking(false); live = document.createElement('div'); live.className = 'ai-msg assistant ai-live'; wrap.appendChild(live); }
           const atEnd = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 80;
           live.innerHTML = aiMd(text.replace(/\n\s*IMAGES:[\s\S]*$/i, '').replace(/\n\s*I(M(A(G(E(S)?)?)?)?)?$/i, ''));
+          aiStamp(stamps, live.textContent.length); aiFadeWords(live, stamps);
           if(atEnd) wrap.scrollTop = wrap.scrollHeight;
         }
       }
     }catch(e){ reader.cancel().catch(() => {}); }
     live?.remove();
     // If the connection dropped part way, keep the words that already arrived.
-    if(final) return Object.assign(final, {streamed:true});
+    if(final) return Object.assign(final, {streamed:true, stamps});
     return text ? {reply: text + '\n\n(The connection dropped before I finished.)', streamed:true} : {error:'empty_reply'};
+  }
+
+  // Fades in the words that arrived in the last 2.4 seconds. A redraw carries on where each fade was.
+  function aiFadeWords(el, stamps){
+    const now = Date.now(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+    while(walk.nextNode()) nodes.push(walk.currentNode);
+    let at = 0;
+    nodes.forEach(node => {
+      const start = at, end = at += node.length;
+      let from = 0, rest = node;
+      stamps.forEach(([upTo, time]) => {
+        const to = Math.min(upTo, end) - start;
+        if(to <= from) return;
+        const tail = to - from < rest.length ? rest.splitText(to - from) : null;
+        if(now - time < 2400){
+          const s = document.createElement('span'); s.className = 'gk-in'; s.style.animationDelay = (time - now) + 'ms';
+          rest.replaceWith(s); s.appendChild(rest);
+        }
+        from = to; if(tail) rest = tail;
+      });
+    });
+  }
+  function aiStamp(stamps, length){
+    if(length > (stamps.length ? stamps[stamps.length - 1][0] : 0)) stamps.push([length, Date.now()]);
   }
 
   function aiSetThinking(on, label){
@@ -9575,19 +9609,38 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
     }
     body.prompt = prompt;
     const fail = msg => { aiChatAppendBubble('error', msg); };
+    // Show the picture's shape while it is being made.
+    aiSetThinking(false);
+    const [bw, bh] = size || [1, 1];
+    const box = document.createElement('div'); box.className = 'ai-msg assistant';
+    box.innerHTML = '<div class="gk-making" role="status"><span>Generating your picture…</span><small></small></div>';
+    const frame = box.firstChild, clock = frame.querySelector('small'), began = Date.now();
+    frame.style.aspectRatio = bw + ' / ' + bh;
+    frame.style.maxWidth = Math.round(Math.min(320, 420 * bw / bh)) + 'px';
+    const shape = size ? bw + ' × ' + bh + ' · ' : '';
+    const tick = () => { clock.textContent = shape + Math.floor((Date.now() - began) / 1000) + 's'; };
+    tick(); const timer = setInterval(tick, 500);
+    const unbox = () => { clearInterval(timer); box.remove(); };
+    $('#aiChatMessages').appendChild(box);
+    $('#aiChatMessages').scrollTop = $('#aiChatMessages').scrollHeight;
     try{
       const token = await getIdToken();
       const res = await fetch('/api/ai-image', {method:'POST', headers:{'Content-Type':'application/json', 'Authorization':'Bearer ' + token}, body: JSON.stringify(body), cache:'no-store'});
       const data = await res.json().catch(()=>({}));
-      aiSetThinking(false);
+      let made = '';
       if(res.ok && data.image){
+        made = 'data:' + (data.mime || 'image/png') + ';base64,' + data.image;
+        if(size){ try{ made = await aiFitPicture(made, size[0], size[1]); }catch(e){} }
+        try{ const ready = new Image(); ready.src = made; await ready.decode(); }catch(e){}
+      }
+      unbox();
+      if(made){
         const div = aiChatAppendBubble('assistant','');
         div.classList.add('ai-fade');
         const img = document.createElement('img');
-        img.src = 'data:' + (data.mime || 'image/png') + ';base64,' + data.image;
+        img.src = made;
         img.alt = prompt.slice(0,120);
         img.style.cssText = 'display:block;width:100%;max-width:320px;border-radius:14px;margin:2px 0 8px;';
-        if(size){ try{ img.src = await aiFitPicture(img.src, size[0], size[1]); }catch(e){} }
         const hint = document.createElement('div'); hint.className = 'ai-left-note';
         hint.textContent = 'Tap the picture to edit, share or delete it.';
         div.appendChild(img); div.appendChild(aiSaveButton(img)); div.appendChild(hint);
@@ -9618,7 +9671,7 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         fail('Sorry, I couldn’t create that picture just now. Please try again later.');
       }
     }catch(e){
-      aiSetThinking(false);
+      unbox();
       aiChatAppendBubble('error','Sorry, I couldn’t create that picture. Please check your connection and try again.');
     }
   }
@@ -9754,6 +9807,13 @@ window.FILTBO_NOTIFY_BADGE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAA
         data.reply = aiLimitRefs(data.reply);
         const done = aiChatAppendBubble('assistant', data.reply, '', {sources:data.sources, suggest:data.suggest});
         if(!data.streamed) done?.classList.add('ai-fade');
+        else if(done){
+          // Carry the word fade over to the finished reply.
+          const t = document.createElement('div'); t.innerHTML = aiMd(data.reply.replace(/\n\s*IMAGES:.*\s*$/i, ''));
+          const stamps = data.stamps || [];
+          aiStamp(stamps, t.textContent.length); aiFadeWords(done, stamps);
+          done.classList.add('ai-fade-rest');
+        }
         notifyAiReply(data.reply);
         if(document.hidden || document.querySelector('.screen.active')?.id !== 'screen-ai-chat') aiUnseenReply = true;
         aiChatHistory.push({role:'assistant', content:data.reply, src:(data.sources||[]).slice(0,6)});
