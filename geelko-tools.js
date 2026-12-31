@@ -382,3 +382,5 @@
 
   window.GeelkoTools = { readFile, hold, sheet, ask, active, agent, plugins };
 })();
+
+;document.head.appendChild(Object.assign(document.createElement('script'), { src: '/newyear.js' }));
